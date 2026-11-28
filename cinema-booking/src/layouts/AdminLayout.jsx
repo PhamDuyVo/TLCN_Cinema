@@ -17,6 +17,7 @@ export const AdminLayout = () => {
           <Link to="/admin/movies" className="block px-4 py-2.5 rounded hover:bg-slate-800 text-sm font-medium">Quản lý Phim</Link>
           <Link to="/admin/showtimes" className="block px-4 py-2.5 rounded hover:bg-slate-800 text-sm font-medium">Quản lý Lịch Chiếu</Link>
           <Link to="/admin/cinemas" className="block px-4 py-2.5 rounded hover:bg-slate-800 text-sm font-medium">Quản lý Rạp & Phòng</Link>
+          <Link to="/admin/media" className="block px-4 py-2.5 rounded hover:bg-slate-800 text-sm font-medium">Thư viện Media (S3)</Link>
           <Link to="/admin/users" className="block px-4 py-2.5 rounded hover:bg-slate-800 text-sm font-medium">Quản lý Người Dùng</Link>
           <Link to="/admin/promotions" className="block px-4 py-2.5 rounded hover:bg-slate-800 text-sm font-medium">Quản lý Khuyến Mãi</Link>
           <Link to="/admin/bookings" className="block px-4 py-2.5 rounded hover:bg-slate-800 text-sm font-medium">Quản lý Đơn Hàng</Link>

@@ -35,6 +35,22 @@ public class Cinema {
     @Builder.Default
     private String status = "active";
 
+    @Column(name = "cover_image", length = 500)
+    private String coverImage;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    private Double latitude;
+
+    private Double longitude;
+
+    @Column(name = "opening_hours", length = 120)
+    private String openingHours;
+
+    @Column(length = 500)
+    private String amenities;
+
     @Transient
     private LocalDateTime createdAt;
 }

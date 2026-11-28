@@ -4,6 +4,8 @@ import { formatCurrency, formatDateTime, formatDate } from '../../utils/format';
 import { useEffect, useRef, useState } from 'react';
 import adminApi from '../../api/adminApi';
 import { mediaApi } from '../../api/mediaApi';
+import AdminCinemaMediaMapFields from '../../components/admin/AdminCinemaMediaMapFields';
+import MediaPicker from '../../components/admin/MediaPicker';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar } from 'recharts';
 import { Film, DollarSign, Users, Ticket, TrendingUp, Calendar, Plus, Pencil, X, Check, Building2, ChevronRight, ArrowLeft, Grid, Eye, Lock, Unlock, Trash2, CreditCard, Receipt, Search, Filter, RefreshCw, Copy, Tag, CheckCircle, XCircle, AlertTriangle, ShoppingBag, Printer, ShieldCheck } from 'lucide-react';
 
@@ -242,7 +244,7 @@ export const DashboardPage = () => {
   );
 };
 
-const emptyMovie = () => ({ title: '', originalTitle: '', durationMinutes: 90, releaseDate: '', endDate: '', ageRating: 'P', description: '', director: '', cast: '', status: 'coming_soon' });
+const emptyMovie = () => ({ title: '', originalTitle: '', durationMinutes: 90, releaseDate: '', endDate: '', ageRating: 'P', description: '', director: '', cast: '', status: 'coming_soon', posterUrl: '', posterMediaAssetId: '', trailerSourceType: 'YOUTUBE', trailerYoutubeUrl: '', trailerMediaAssetId: '', trailerDuration: null, trailerUrl: '' });
 const mediaError = (error) => error.response?.data?.message || error.response?.data?.error?.message || error.message || 'Không thể thực hiện thao tác';
 const mediaLabels = { POSTER: 'Poster', BANNER: 'Banner', TRAILER: 'Trailer' };
 const mediaUrlFields = { POSTER: 'posterUrl', BANNER: 'bannerUrl', TRAILER: 'trailerUrl' };
@@ -351,6 +353,72 @@ export const ManageMoviesPage = () => {
         <label className="text-sm">Phân loại độ tuổi<select className="block w-full p-2 rounded bg-zinc-900" value={form.ageRating || 'P'} onChange={(e) => setForm({ ...form, ageRating: e.target.value })}>{['P', 'K', 'T13', 'T16', 'T18'].map((v) => <option key={v}>{v}</option>)}</select></label>
         <label className="text-sm">Trạng thái<select className="block w-full p-2 rounded bg-zinc-900" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="coming_soon">Sắp chiếu</option><option value="now_showing">Đang chiếu</option><option value="ended">Ngừng chiếu</option></select></label>
         <label className="text-sm md:col-span-2">Nội dung<textarea rows="4" className="block w-full p-2 rounded bg-zinc-900 border border-zinc-700" value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+        <div className="md:col-span-2 grid md:grid-cols-2 gap-4 pt-3 border-t border-zinc-800">
+          <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/40 space-y-3">
+            <MediaPicker
+              label="Poster phim (Amazon S3 / Media Library)"
+              category="MOVIE_POSTER"
+              mediaType="IMAGE"
+              assetId={form.posterMediaAssetId || ''}
+              previewUrl={form.posterUrl || ''}
+              aspectClass="aspect-[2/3] max-w-[180px]"
+              onSelect={({ assetId, previewUrl }) =>
+                setForm((f) => ({ ...f, posterMediaAssetId: assetId, posterUrl: previewUrl }))
+              }
+              onClear={() => setForm((f) => ({ ...f, posterMediaAssetId: '', posterUrl: '' }))}
+            />
+          </div>
+          <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/40 space-y-3">
+            <label className="block text-xs font-medium text-zinc-300">
+              Nguồn Trailer
+              <select
+                className="mt-1.5 block w-full p-2 rounded bg-zinc-900 border border-zinc-700 text-sm"
+                value={form.trailerSourceType || (form.trailerMediaAssetId ? 'S3' : form.trailerUrl ? 'YOUTUBE' : 'NONE')}
+                onChange={(e) => setForm((f) => ({ ...f, trailerSourceType: e.target.value }))}
+              >
+                <option value="YOUTUBE">YouTube URL</option>
+                <option value="S3">Upload Video lên Amazon S3 (MP4)</option>
+                <option value="NONE">Chưa có trailer</option>
+              </select>
+            </label>
+            {(form.trailerSourceType || (form.trailerMediaAssetId ? 'S3' : form.trailerUrl ? 'YOUTUBE' : 'NONE')) === 'YOUTUBE' && (
+              <label className="block text-xs text-zinc-300 space-y-1">
+                Đường dẫn YouTube (watch, youtu.be hoặc embed)
+                <input
+                  type="url"
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  className="block w-full p-2 rounded bg-zinc-900 border border-zinc-700 text-sm"
+                  value={form.trailerYoutubeUrl ?? form.trailerUrl ?? ''}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, trailerSourceType: 'YOUTUBE', trailerYoutubeUrl: e.target.value, trailerUrl: e.target.value }))
+                  }
+                />
+              </label>
+            )}
+            {(form.trailerSourceType || (form.trailerMediaAssetId ? 'S3' : form.trailerUrl ? 'YOUTUBE' : 'NONE')) === 'S3' && (
+              <MediaPicker
+                label="Video Trailer (MP4 ≤ 200MB trên S3)"
+                category="MOVIE_TRAILER"
+                mediaType="VIDEO"
+                assetId={form.trailerMediaAssetId || ''}
+                previewUrl={form.trailerSourceType === 'S3' ? form.trailerUrl : ''}
+                aspectClass="aspect-[16/9]"
+                onSelect={({ assetId, previewUrl, durationSeconds }) =>
+                  setForm((f) => ({
+                    ...f,
+                    trailerSourceType: 'S3',
+                    trailerMediaAssetId: assetId,
+                    trailerDuration: durationSeconds || null,
+                    trailerUrl: previewUrl,
+                  }))
+                }
+                onClear={() =>
+                  setForm((f) => ({ ...f, trailerMediaAssetId: '', trailerDuration: null, trailerUrl: '' }))
+                }
+              />
+            )}
+          </div>
+        </div>
       </fieldset><button disabled={busy} className="bg-red-600 rounded px-5 py-2 disabled:opacity-50">{saving ? 'Đang lưu…' : 'Lưu thông tin phim'}</button></form>
       {form.id ? <div className="grid lg:grid-cols-3 gap-4">{Object.keys(mediaLabels).map((type) => <MovieMediaUpload key={`${form.id}-${type}`} movie={form} type={type} metadata={media.find((m) => m.type === type)} onChanged={refreshMedia} onBusy={(value) => setUploads((n) => n + (value ? 1 : -1))} />)}</div> : <p className="text-sm text-zinc-400">Lưu phim trước khi tải poster, banner hoặc trailer.</p>}
     </div>}
@@ -654,6 +722,7 @@ export function ManageCinemasPage() {
   const [cinemaError, setCinemaError] = useState('');
   const [cinemaNotice, setCinemaNotice] = useState('');
   const [cinemaForm, setCinemaForm] = useState(null); // null=closed, obj=open
+  const [cinemaGallery, setCinemaGallery] = useState([]);
   const [cinemaSaving, setCinemaSaving] = useState(false);
 
   // --- halls state ---
@@ -707,14 +776,29 @@ export function ManageCinemasPage() {
   const saveCinema = async (e) => {
     e.preventDefault(); setCinemaSaving(true); setCinemaError(''); setCinemaNotice('');
     try {
+      const payload = {
+        ...cinemaForm,
+        phone: cinemaForm.hotline ?? cinemaForm.phone ?? '',
+      };
       if (cinemaForm.id) {
-        await adminApi.updateCinema(cinemaForm.id, cinemaForm);
+        await adminApi.updateCinema(cinemaForm.id, payload);
         setCinemaNotice('Đã cập nhật rạp thành công.');
       } else {
-        await adminApi.createCinema(cinemaForm);
+        const created = dataOf(await adminApi.createCinema(payload));
+        if (created?.id && cinemaGallery.length > 0) {
+          for (let i = 0; i < cinemaGallery.length; i += 1) {
+            const g = cinemaGallery[i];
+            await adminApi.addCinemaGalleryImage(created.id, {
+              imageUrl: g.imageUrl,
+              caption: g.caption,
+              displayOrder: i,
+            });
+          }
+        }
         setCinemaNotice('Đã thêm rạp thành công.');
       }
       setCinemaForm(null);
+      setCinemaGallery([]);
       await fetchCinemas();
     } catch (e) { setCinemaError(cinemaErr(e)); } finally { setCinemaSaving(false); }
   };
@@ -815,7 +899,7 @@ export function ManageCinemasPage() {
     <div className="space-y-6 text-zinc-100">
       <div className="flex justify-between items-center gap-3">
         <h1 className="text-xl font-bold flex items-center gap-2"><Building2 size={20} className="text-red-500" />QUẢN LÝ CỤM RẠP</h1>
-        <button className={btnPrimary} onClick={() => { setCinemaForm(emptyCinema()); setCinemaError(''); setCinemaNotice(''); }}>
+        <button className={btnPrimary} onClick={() => { setCinemaForm(emptyCinema()); setCinemaGallery([]); setCinemaError(''); setCinemaNotice(''); }}>
           <span className="flex items-center gap-2"><Plus size={15} />Thêm Rạp</span>
         </button>
       </div>
@@ -839,6 +923,13 @@ export function ManageCinemasPage() {
                 <option value="inactive">Tạm khóa</option>
               </select>
             </label>
+            <AdminCinemaMediaMapFields
+              cinemaForm={cinemaForm}
+              setCinemaForm={setCinemaForm}
+              gallery={cinemaGallery}
+              setGallery={setCinemaGallery}
+              onGalleryChanged={fetchCinemas}
+            />
           </fieldset>
           <div className="flex gap-3">
             <button type="submit" disabled={cinemaSaving} className={btnPrimary}>{cinemaSaving ? 'Đang lưu…' : 'Lưu'}</button>
@@ -868,7 +959,15 @@ export function ManageCinemasPage() {
                   <td className="p-3"><StatusBadge status={c.status} /></td>
                   <td className="p-3">
                     <div className="flex items-center gap-3 flex-wrap">
-                      <button onClick={() => { setCinemaForm({ ...c }); setCinemaError(''); setCinemaNotice(''); }} className="text-blue-400 hover:text-blue-300 flex items-center gap-1 text-xs"><Pencil size={13} />Sửa</button>
+                      <button onClick={() => {
+                        setCinemaForm({ ...c });
+                        setCinemaGallery([]);
+                        setCinemaError('');
+                        setCinemaNotice('');
+                        adminApi.getCinemaGallery(c.id)
+                          .then(({ data }) => setCinemaGallery(Array.isArray(data) ? data : data?.data ?? []))
+                          .catch(() => setCinemaGallery([]));
+                      }} className="text-blue-400 hover:text-blue-300 flex items-center gap-1 text-xs"><Pencil size={13} />Sửa</button>
                       <button onClick={() => goToHalls(c)} className="text-amber-400 hover:text-amber-300 flex items-center gap-1 text-xs"><Eye size={13} />Xem phòng</button>
                       <button onClick={() => toggleCinemaStatus(c)} className={`flex items-center gap-1 text-xs ${c.status?.toLowerCase() === 'active' ? 'text-red-400 hover:text-red-300' : 'text-emerald-400 hover:text-emerald-300'}`}>
                         {c.status?.toLowerCase() === 'active' ? <><Lock size={13} />Khóa</> : <><Unlock size={13} />Mở</>}

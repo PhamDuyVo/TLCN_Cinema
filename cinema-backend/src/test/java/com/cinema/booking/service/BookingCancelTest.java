@@ -1,6 +1,7 @@
 package com.cinema.booking.service;
 
 import com.cinema.booking.dto.BookingDtos.BookingDetailDto;
+import com.cinema.booking.dto.SeatStatusEvent;
 import com.cinema.booking.entity.*;
 import com.cinema.booking.repository.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,7 +72,7 @@ class BookingCancelTest {
         assertEquals("CANCELLED", result.getStatus());
         assertEquals("cancelled", ticket.getStatus());
         verify(bookingRepo).save(booking);
-        verify(eventPublisher).publishEvent(any());
+        verify(eventPublisher).publishEvent((Object) new SeatStatusEvent(10L, List.of(100L), "AVAILABLE", null, null));
         verifyNoInteractions(payPalService); // Pending counter booking does not call PayPal refund
     }
 

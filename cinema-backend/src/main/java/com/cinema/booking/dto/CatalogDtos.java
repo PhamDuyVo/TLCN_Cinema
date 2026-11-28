@@ -13,7 +13,24 @@ public class CatalogDtos {
 
     public record HallDto(Long id, Long cinemaId, String name, String screenType, Integer totalSeats) {}
 
-    public record CinemaDto(Long id, String name, String address, String city, String hotline) {}
+    public record CinemaImageDto(Long id, String imageUrl, String caption, Integer displayOrder) {}
+
+    public record CinemaDto(
+            Long id,
+            String name,
+            String address,
+            String city,
+            String hotline,
+            String status,
+            String coverImage,
+            String description,
+            Double latitude,
+            Double longitude,
+            String openingHours,
+            List<String> amenities,
+            Integer hallCount,
+            List<CinemaImageDto> galleryImages
+    ) {}
 
     /** One bookable time slot of a movie inside a cinema. */
     public record ShowtimeSlotDto(Long showtimeId, Long hallId, String hallName, String screenType,

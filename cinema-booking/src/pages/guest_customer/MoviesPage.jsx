@@ -1,19 +1,42 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import MovieCard from '../../components/movie/MovieCard';
-import TrailerModal from '../../components/common/TrailerModal';
+import { useCinemaPortal } from '../../components/common/CinemaPortal';
+import {
+  StaggerGroup,
+  StaggerItem,
+  CINEMA_EASE,
+} from '../../components/common/CinemaMotion';
+import {
+  CinemaErrorState,
+  CinemaEmptyState,
+  MovieGridSkeleton,
+} from '../../components/common/CinemaStates';
 import movieApi from '../../api/movieApi';
 import { dataOf, errorMessage } from '../../utils/booking';
-import { Film, Search, X, Loader2, Filter } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 
 export default function MoviesPage() {
-  const [activeTab, setActiveTab] = useState('now_showing');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQ = searchParams.get('q') || '';
+
+  const [activeTab, setActiveTab] = useState(initialQ ? 'all' : 'now_showing');
   const [movies, setMovies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [searchQuery, setSearchQuery] = useState(initialQ);
   const [selectedAge, setSelectedAge] = useState('ALL');
-  const [trailerModal, setTrailerModal] = useState({ open: false, url: '', title: '' });
+  const { openPortal } = useCinemaPortal();
+
+  useEffect(() => {
+    const q = searchParams.get('q') || '';
+    if (q !== searchQuery) {
+      setSearchQuery(q);
+      if (q) setActiveTab('all');
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -49,19 +72,29 @@ export default function MoviesPage() {
     return () => {
       active = false;
     };
-  }, [activeTab]);
+  }, [activeTab, retry]);
 
-  const handleWatchTrailer = (url, title) => {
-    setTrailerModal({ open: true, url, title });
+  const handleWatchTrailer = (url, title, sourceEl, movie) => {
+    openPortal({ movie: movie || { title }, trailerUrl: url, sourceEl });
   };
 
-  // Filter movies by search query & age rating
+  const handleSearchChange = (val) => {
+    setSearchQuery(val);
+    if (val.trim()) {
+      setActiveTab('all');
+      setSearchParams({ q: val }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
   const filteredMovies = movies.filter((m) => {
+    const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
-      !searchQuery.trim() ||
-      m.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.director?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.cast?.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      m.title?.toLowerCase().includes(q) ||
+      m.director?.toLowerCase().includes(q) ||
+      m.cast?.toLowerCase().includes(q);
 
     const matchesAge =
       selectedAge === 'ALL' ||
@@ -70,84 +103,97 @@ export default function MoviesPage() {
     return matchesSearch && matchesAge;
   });
 
+  const statusTabs = [
+    { id: 'now_showing', label: 'Đang chiếu' },
+    { id: 'coming_soon', label: 'Sắp chiếu' },
+    { id: 'all', label: 'Tất cả' },
+  ];
+
   return (
-    <div className="min-h-screen text-zinc-100 pb-20">
-      {/* 1. Header Banner */}
-      <div className="bg-gradient-to-r from-[#09090D] via-[#121218] to-[#09090D] border-b border-[#2E2E38] py-10 px-4">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div className="min-h-screen text-[#F5F3EF] pb-24">
+      {/* Editorial Header */}
+      <div className="border-b border-white/8 bg-[#101014] py-10 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
-            <nav className="text-xs text-[#A1A1AA] mb-2 flex items-center gap-2">
-              <Link to="/" className="hover:text-[#E50914] transition">Trang Chủ</Link>
+            <nav aria-label="Đường dẫn" className="text-xs text-[#71717A] mb-3 flex items-center gap-2">
+              <Link to="/" className="hover:text-[#F5F3EF] transition">Trang chủ</Link>
               <span>/</span>
-              <span className="text-white font-semibold">Danh Mục Phim</span>
+              <span className="text-[#F5F3EF]">Phim</span>
             </nav>
-            <h1 className="text-3xl font-black text-white flex items-center gap-3">
-              <Film className="w-8 h-8 text-[#E50914]" /> PHIM ĐIỆN ẢNH CHIẾU RẠP
+            <h1 className="text-3xl sm:text-4xl font-bold text-[#F5F3EF] tracking-tight">
+              Danh mục phim chiếu rạp
             </h1>
-            <p className="text-xs text-[#A1A1AA] mt-1">
-              Khám phá toàn bộ danh mục phim đang chiếu và sắp chiếu tại UTE Cinema
+            <p className="text-sm text-[#A1A1AA] mt-1.5">
+              Khám phá các tác phẩm đang công chiếu và sắp ra mắt tại UTE Cinema
             </p>
           </div>
 
-          {/* Search Box */}
+          {/* Search Input */}
           <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-[#E50914] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              aria-label="Tìm phim, đạo diễn hoặc diễn viên"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm phim, đạo diễn, diễn viên..."
-              className="w-full bg-[#1B1B23] border border-[#2E2E38] focus:border-[#E50914] rounded-xl pl-10 pr-9 py-2.5 text-xs text-white placeholder-[#A1A1AA] outline-none transition"
+              onChange={(e) => handleSearchChange(e.target.value)}
+              placeholder="Tìm tên phim, đạo diễn, diễn viên..."
+              className="w-full bg-[#17171C] border border-white/10 focus:border-[#D71932] rounded-xl pl-10 pr-9 py-2.5 text-sm text-[#F5F3EF] placeholder-[#71717A] outline-none transition"
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A1A1AA] hover:text-white"
+                type="button"
+                onClick={() => handleSearchChange('')}
+                aria-label="Xóa từ khóa"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#F5F3EF] cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* 2. Filter Bar */}
-      <div className="max-w-7xl mx-auto px-4 mt-8">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#2E2E38] pb-5">
-          {/* Main Status Tabs */}
-          <div className="flex items-center gap-2 bg-[#121218] p-1 rounded-xl border border-[#2E2E38]">
-            {[
-              { id: 'now_showing', label: 'PHIM ĐANG CHIẾU' },
-              { id: 'coming_soon', label: 'PHIM SẮP CHIẾU' },
-              { id: 'all', label: 'TẤT CẢ PHIM' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 rounded-lg text-xs font-black transition cursor-pointer ${
-                  activeTab === tab.id
-                    ? 'bg-[#E50914] text-white shadow-md'
-                    : 'text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+      {/* Filter Bar */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-8">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-6 border-b border-white/8">
+          {/* Status Tabs with Sliding Indicator */}
+          <div className="flex items-center gap-1 bg-[#101014] p-1 rounded-xl border border-white/8">
+            {statusTabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    active ? 'text-white' : 'text-[#A1A1AA] hover:text-[#F5F3EF]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="movies-status-pill"
+                      transition={{ duration: 0.25, ease: CINEMA_EASE }}
+                      className="absolute inset-0 bg-[#D71932] rounded-lg"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Age Rating Filter Pills */}
+          {/* Age Rating Filter */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs text-[#E50914] font-bold flex items-center gap-1 mr-1">
-              <Filter className="w-3 h-3 text-[#E50914]" /> Phân loại:
-            </span>
+            <span className="text-xs text-[#71717A] mr-1">Độ tuổi:</span>
             {['ALL', 'P', 'K', 'T13', 'T16', 'T18'].map((age) => (
               <button
                 key={age}
+                type="button"
                 onClick={() => setSelectedAge(age)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
                   selectedAge === age
-                    ? 'bg-[#E50914] text-white shadow-sm'
-                    : 'bg-[#1B1B23] text-[#A1A1AA] hover:text-white border border-[#2E2E38]'
+                    ? 'bg-[#F5F3EF] text-[#09090B]'
+                    : 'bg-[#17171C] text-[#A1A1AA] hover:text-[#F5F3EF] border border-white/8'
                 }`}
               >
                 {age === 'ALL' ? 'Tất cả' : age}
@@ -156,46 +202,44 @@ export default function MoviesPage() {
           </div>
         </div>
 
-        {/* 3. Movie Grid */}
+        {/* Movie Grid */}
         <div className="mt-8">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-20 text-[#A1A1AA]">
-              <Loader2 className="w-8 h-8 animate-spin text-[#E50914] mb-2" />
-              <p className="text-xs">Đang tải danh sách phim...</p>
-            </div>
+            <MovieGridSkeleton count={8} />
           ) : error ? (
-            <div className="text-center py-12 text-red-400 bg-red-950/20 border border-red-900/40 rounded-xl">
-              <p>{error}</p>
-            </div>
+            <CinemaErrorState message={error} onRetry={() => setRetry((r) => r + 1)} />
           ) : filteredMovies.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
-              {filteredMovies.map((movie) => (
-                <MovieCard
-                  key={movie.id}
-                  movie={movie}
-                  onWatchTrailer={handleWatchTrailer}
-                />
-              ))}
-            </div>
+            <motion.div
+              layout
+              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5 sm:gap-6"
+            >
+              <AnimatePresence initial={false}>
+                {filteredMovies.map((movie) => (
+                  <motion.div
+                    key={movie.id}
+                    layout
+                    initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.92, y: -8 }}
+                    transition={{ duration: 0.36, ease: CINEMA_EASE }}
+                  >
+                    <MovieCard movie={movie} onWatchTrailer={handleWatchTrailer} />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
           ) : (
-            <div className="text-center py-16 bg-[#1B1B23]/50 border border-dashed border-[#2E2E38] rounded-2xl">
-              <Film className="w-10 h-10 text-rose-400 mx-auto mb-2" />
-              <h3 className="font-bold text-white text-sm">Không tìm thấy phim phù hợp</h3>
-              <p className="text-xs text-[#A1A1AA] mt-1">
-                Thử thay đổi từ khóa tìm kiếm hoặc bỏ chọn bộ lọc độ tuổi
-              </p>
-            </div>
+            <CinemaEmptyState
+              title="Không tìm thấy phim phù hợp"
+              description="Thử thay đổi từ khóa tìm kiếm hoặc bỏ chọn bộ lọc độ tuổi."
+              onReset={() => {
+                handleSearchChange('');
+                setSelectedAge('ALL');
+              }}
+            />
           )}
         </div>
       </div>
-
-      {/* 4. On-Web Trailer Modal */}
-      <TrailerModal
-        isOpen={trailerModal.open}
-        onClose={() => setTrailerModal({ open: false, url: '', title: '' })}
-        trailerUrl={trailerModal.url}
-        movieTitle={trailerModal.title}
-      />
     </div>
   );
 }

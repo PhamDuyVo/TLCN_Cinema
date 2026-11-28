@@ -87,6 +87,7 @@ describe('checkout and confirmation', () => {
   });
   it('invalidates prior quote immediately and blocks an invalid voucher', async () => {
     page(CheckoutPage, '/checkout?showtimeId=7', '/checkout');
+    fireEvent.click(await screen.findByRole('radio', { name: /Thanh toán tại quầy rạp/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'XÁC NHẬN ĐẶT VÉ' }).disabled).toBe(false));
     bookingApi.quote.mockRejectedValue(new Error('Voucher invalid'));
     fireEvent.change(screen.getByLabelText('MÃ GIẢM GIÁ / VOUCHER'), { target: { value: 'INVALID' } });
@@ -99,6 +100,7 @@ describe('checkout and confirmation', () => {
     bookingApi.getBookingDetail.mockResolvedValue(ok({ bookingCode: 'REAL7', status: 'PENDING_PAYMENT', movieTitle: 'Database Movie', seatNumbers: ['A1'], finalAmount: 140000, tickets: [{ id: 1, qrPayload: null }] }));
     page(CheckoutPage, '/checkout?showtimeId=7', '/checkout');
     await screen.findByText('Combo from DB');
+    fireEvent.click(screen.getByRole('radio', { name: /Thanh toán tại quầy rạp/ }));
     bookingApi.quote.mockResolvedValue(ok({ ...quote, comboAmount: 50000, finalAmount: 140000 }));
     fireEvent.click(screen.getByRole('button', { name: 'Thêm Combo from DB' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'XÁC NHẬN ĐẶT VÉ' }).disabled).toBe(false));

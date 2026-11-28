@@ -8,6 +8,7 @@ export default defineConfig({
   test: { environment: "jsdom" },
   server: {
     port: 5173,
+    allowedHosts: ['.trycloudflare.com'],
     proxy: {
       '/api': {
         target: 'http://localhost:5000',

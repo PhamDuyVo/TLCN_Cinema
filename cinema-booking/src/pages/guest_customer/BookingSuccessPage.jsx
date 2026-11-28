@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import TicketCodes from '../../components/booking/TicketCodes';
+import { DigitalTicketPrint } from '../../components/common/CinemaMotion';
 import bookingApi from '../../api/bookingApi';
 import paymentApi from '../../api/paymentApi';
 import { dataOf, errorMessage } from '../../utils/booking';
@@ -9,7 +10,7 @@ import { formatCurrency, formatDateTime } from '../../utils/format';
 export default function BookingSuccessPage() {
   const [params] = useSearchParams();
   const code = params.get('bookingCode');
-  const paypalToken = params.get('token'); // PayPal Order ID when returning from approval
+  const paypalToken = params.get('token');
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState('');
   const [paying, setPaying] = useState(false);
@@ -21,9 +22,7 @@ export default function BookingSuccessPage() {
 
     async function init() {
       setError('');
-
       try {
-        // 1. Nếu có token PayPal từ redirect, thử capture trước
         if (paypalToken) {
           try {
             const captureFn = bookingApi.capturePayPalOrder || paymentApi.capturePayPalOrder;
@@ -33,12 +32,9 @@ export default function BookingSuccessPage() {
           }
         }
 
-        // 2. Lấy thông tin đơn đặt vé
         if (code) {
           const data = dataOf(await bookingApi.getBookingDetail(code));
-          if (active) {
-            setBooking(data);
-          }
+          if (active) setBooking(data);
         }
       } catch (e) {
         if (active) {
@@ -63,7 +59,6 @@ export default function BookingSuccessPage() {
   const reserved = status === 'PENDING_PAYMENT';
   const cancelled = ['CANCELLED', 'REFUNDED', 'EXPIRED'].includes(status);
 
-  // Thanh toán tiếp qua PayPal nếu đơn chưa hoàn tất
   async function handlePayWithPayPal() {
     if (!current?.bookingCode || paying) return;
     setPaying(true);
@@ -82,7 +77,6 @@ export default function BookingSuccessPage() {
     }
   }
 
-  // Xử lý Hủy vé / Hoàn tiền
   async function handleCancelBooking() {
     if (!current?.bookingCode || cancelling) return;
     const isPaid = paid && current.paymentMethod === 'PAYPAL';
@@ -105,109 +99,169 @@ export default function BookingSuccessPage() {
   }
 
   return (
-    <main className="bg-[#09090D] min-h-screen py-12 text-[#F8FAFC]">
-      <div className="max-w-xl mx-auto bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-8 shadow-2xl">
+    <main className="bg-[#09090B] min-h-screen py-12 px-4 text-[#F5F3EF]">
+      <div className="max-w-xl mx-auto">
         {!code ? (
-          <p role="alert">Thiếu mã đặt vé. Vui lòng kiểm tra Vé của tôi.</p>
+          <div className="bg-[#101014] border border-white/10 rounded-2xl p-8">
+            <p role="alert">Thiếu mã đặt vé. Vui lòng kiểm tra Vé của tôi.</p>
+          </div>
         ) : error ? (
-          <p role="alert" className="text-red-400">
-            {error}{' '}
-            <button onClick={() => setRetry((v) => v + 1)} className="underline font-bold text-white cursor-pointer">
-              Thử lại
-            </button>
-          </p>
-        ) : !current ? (
-          <p role="status">Đang xác minh đặt vé…</p>
-        ) : (
-          <>
-            <h1 className="text-2xl font-black text-white">
-              {reserved ? 'ĐÃ XÁC NHẬN ĐẶT CHỖ' : paid ? 'ĐÃ THANH TOÁN' : cancelled ? 'ĐƠN ĐẶT VÉ ĐÃ HỦY' : 'TRẠNG THÁI ĐẶT VÉ'}
-            </h1>
-            {reserved && (
-              <p className="text-rose-300 mt-3 font-semibold">
-                Chưa thanh toán — vui lòng thanh toán tại quầy rạp.
-              </p>
-            )}
-            {paid && (
-              <p className="text-emerald-400 mt-2 font-semibold text-xs">
-                Thanh toán thành công qua {current.paymentMethod === 'PAYPAL' ? 'PayPal Sandbox' : current.paymentMethod}. Vé điện tử đã sẵn sàng.
-              </p>
-            )}
-            {cancelled && (
-              <p className="text-zinc-400 mt-2 font-semibold text-xs">
-                {current.paymentMethod === 'PAYPAL' ? 'Khoản tiền đã được hoàn trả về tài khoản PayPal.' : 'Đơn đặt chỗ đã được giải phóng.'}
-              </p>
-            )}
-
-            <div className="bg-[#121218] border border-[#2E2E38] rounded-xl p-6 mt-6 space-y-3">
-              <p className="font-bold text-[#E50914] text-lg tracking-wider">{current.bookingCode}</p>
-              <p className="text-sm text-[#A1A1AA]">
-                {current.status} · {current.paymentMethod === 'PAYPAL' ? 'PayPal Sandbox' : 'Tại quầy'}
-              </p>
-              <h2 className="font-bold text-lg text-white">{current.movieTitle}</h2>
-              <p className="text-sm text-zinc-300">{current.cinemaName} · {current.hallName}</p>
-              <p className="text-sm text-[#E50914] font-medium">{formatDateTime(current.showtimeStart)}</p>
-              <p className="text-sm text-zinc-300">Ghế: {current.seatNumbers?.join(', ')}</p>
-              <p className="text-lg font-black text-[#E50914]">
-                {reserved ? 'Cần thanh toán' : 'Tổng tiền'}: {formatCurrency(current.finalAmount)}
-              </p>
-              {reserved && current.expiresAt && (
-                <p className="text-sm text-amber-400">Hạn thanh toán: {formatDateTime(current.expiresAt)}</p>
-              )}
-            </div>
-
-            {/* Nút thanh toán trực tuyến ngay nếu chưa thanh toán */}
-            {reserved && (
-              <div className="mt-5 p-4 bg-sky-950/30 border border-sky-800/80 rounded-xl text-center">
-                <p className="text-xs text-sky-200 mb-3">
-                  Bạn có muốn hoàn tất thanh toán online bằng tài khoản PayPal / Thẻ quốc tế?
-                </p>
-                <button
-                  disabled={paying}
-                  onClick={handlePayWithPayPal}
-                  className="w-full py-3 bg-[#0070BA] hover:bg-[#005ea6] text-white font-black rounded-lg text-xs uppercase tracking-wider transition shadow-lg cursor-pointer disabled:opacity-40"
-                >
-                  {paying ? 'Đang kết nối PayPal…' : 'THANH TOÁN NGAY QUA PAYPAL (SANDBOX)'}
-                </button>
-              </div>
-            )}
-
-            {paid && <TicketCodes booking={current} />}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 mt-5">
-              <button
-                onClick={() => setRetry((v) => v + 1)}
-                className="text-[#A1A1AA] hover:text-white underline text-sm cursor-pointer"
-              >
-                Cập nhật trạng thái
+          <div className="bg-[#101014] border border-white/10 rounded-2xl p-8">
+            <p role="alert" className="text-red-400">
+              {error}{' '}
+              <button onClick={() => setRetry((v) => v + 1)} className="underline font-semibold text-white cursor-pointer ml-2">
+                Thử lại
               </button>
+            </p>
+          </div>
+        ) : !current ? (
+          <div className="bg-[#101014] border border-white/10 rounded-2xl p-8 text-center">
+            <p role="status" className="text-[#A1A1AA] text-sm">Đang xác minh đặt vé…</p>
+          </div>
+        ) : (
+          <div className="bg-[#101014] border border-white/12 rounded-2xl overflow-hidden shadow-2xl">
+            {/* Top Ticket Header */}
+            <div className="p-6 sm:p-8 bg-[#17171C]">
+              <div className="text-[11px] font-mono-code uppercase tracking-[0.2em] text-[#71717A] mb-2">
+                UTE Cinema · Xác nhận vé
+              </div>
+              <h1 className="text-2xl font-bold text-[#F5F3EF]">
+                {reserved
+                  ? 'ĐÃ XÁC NHẬN ĐẶT CHỖ'
+                  : paid
+                  ? 'ĐÃ THANH TOÁN'
+                  : cancelled
+                  ? 'ĐƠN ĐẶT VÉ ĐÃ HỦY'
+                  : 'TRẠNG THÁI ĐẶT VÉ'}
+              </h1>
 
-              {!cancelled && (
-                <button
-                  disabled={cancelling}
-                  onClick={handleCancelBooking}
-                  className="text-red-400 hover:text-red-300 bg-red-950/30 border border-red-900/60 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer disabled:opacity-40"
-                >
-                  {cancelling ? 'Đang hủy…' : paid && current.paymentMethod === 'PAYPAL' ? 'Hủy vé & Hoàn tiền PayPal' : 'Hủy đơn đặt vé'}
-                </button>
+              {reserved && (
+                <p className="text-amber-300 mt-2.5 text-sm font-medium">
+                  Chưa thanh toán — vui lòng thanh toán tại quầy rạp.
+                </p>
+              )}
+              {paid && (
+                <p className="text-emerald-400 mt-2 text-xs font-medium">
+                  Thanh toán thành công qua {current.paymentMethod === 'PAYPAL' ? 'PayPal Sandbox' : current.paymentMethod}. Vé điện tử đã sẵn sàng.
+                </p>
+              )}
+              {cancelled && (
+                <p className="text-[#A1A1AA] mt-2 text-xs font-medium">
+                  {current.paymentMethod === 'PAYPAL'
+                    ? 'Khoản tiền đã được hoàn trả về tài khoản PayPal.'
+                    : 'Đơn đặt chỗ đã được giải phóng.'}
+                </p>
               )}
             </div>
 
-            <div className="flex gap-4 mt-8">
-              <Link
-                to="/my-tickets"
-                className="flex-1 text-center bg-[#121218] hover:bg-[#252530] border border-[#2E2E38] rounded-xl px-5 py-3 font-bold text-sm text-[#F8FAFC]"
-              >
-                VÉ CỦA TÔI
-              </Link>
-              <Link
-                to="/"
-                className="flex-1 text-center bg-[#E50914] hover:bg-[#C24132] text-white rounded-xl px-5 py-3 font-bold text-sm shadow-lg shadow-red-900/40"
-              >
-                VỀ TRANG CHỦ
-              </Link>
+            {/* Ticket Body with Perforation Cutouts */}
+            <div className="p-6 sm:p-8 ute-ticket-divider space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-code font-bold text-[#D71932] text-lg tracking-wider">
+                  {current.bookingCode}
+                </span>
+                <span className="text-xs font-mono-code text-[#71717A]">
+                  {current.paymentMethod === 'PAYPAL' ? 'PayPal' : 'Tại quầy'}
+                </span>
+              </div>
+
+              <div>
+                <h2 className="font-semibold text-lg text-[#F5F3EF]">{current.movieTitle}</h2>
+                <p className="text-xs sm:text-sm text-[#A1A1AA] mt-1">
+                  {current.cinemaName} · {current.hallName}
+                </p>
+                <p className="text-xs sm:text-sm text-[#D71932] font-mono-code mt-1">
+                  {formatDateTime(current.showtimeStart)}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 pt-3 border-t border-white/8 text-xs sm:text-sm">
+                <div>
+                  <span className="block text-[#71717A] text-xs mb-0.5">Ghế</span>
+                  <span className="font-mono-code font-semibold text-[#F5F3EF]">
+                    {current.seatNumbers?.join(', ')}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="block text-[#71717A] text-xs mb-0.5">
+                    {reserved ? 'Cần thanh toán' : 'Tổng tiền'}
+                  </span>
+                  <span className="font-mono-code font-bold text-base text-[#D71932]">
+                    {formatCurrency(current.finalAmount)}
+                  </span>
+                </div>
+              </div>
+
+              {reserved && current.expiresAt && (
+                <p className="text-xs text-amber-400 font-mono-code">
+                  Hạn thanh toán: {formatDateTime(current.expiresAt)}
+                </p>
+              )}
+
+              {reserved && (
+                <div className="mt-4 p-4 bg-[#17171C] border border-sky-800/60 rounded-xl text-center">
+                  <p className="text-xs text-sky-200 mb-3">
+                    Hoàn tất thanh toán trực tuyến ngay qua PayPal hoặc thẻ quốc tế
+                  </p>
+                  <button
+                    type="button"
+                    disabled={paying}
+                    onClick={handlePayWithPayPal}
+                    className="w-full py-2.5 bg-[#0070BA] hover:bg-[#005ea6] text-white font-semibold rounded-lg text-xs uppercase tracking-wider transition cursor-pointer disabled:opacity-40"
+                  >
+                    {paying ? 'Đang kết nối PayPal…' : 'THANH TOÁN NGAY QUA PAYPAL (SANDBOX)'}
+                  </button>
+                </div>
+              )}
+
+              {/* Digital Ticket Print Reveal ONLY when paid */}
+              {paid && (
+                <DigitalTicketPrint className="pt-2">
+                  <TicketCodes booking={current} />
+                </DigitalTicketPrint>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/8">
+                <button
+                  type="button"
+                  onClick={() => setRetry((v) => v + 1)}
+                  className="text-[#A1A1AA] hover:text-[#F5F3EF] underline text-xs cursor-pointer"
+                >
+                  Cập nhật trạng thái
+                </button>
+
+                {!cancelled && (
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={handleCancelBooking}
+                    className="text-red-400 hover:text-red-300 bg-red-950/30 border border-red-900/60 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer disabled:opacity-40"
+                  >
+                    {cancelling
+                      ? 'Đang hủy…'
+                      : paid && current.paymentMethod === 'PAYPAL'
+                      ? 'Hủy vé & Hoàn tiền PayPal'
+                      : 'Hủy đơn đặt vé'}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <Link
+                  to="/my-tickets"
+                  className="flex-1 text-center bg-[#17171C] hover:bg-[#1E1E25] border border-white/10 rounded-xl px-4 py-3 font-semibold text-xs text-[#F5F3EF] transition"
+                >
+                  VÉ CỦA TÔI
+                </Link>
+                <Link
+                  to="/"
+                  className="flex-1 text-center bg-[#D71932] hover:bg-[#E52840] text-white rounded-xl px-4 py-3 font-semibold text-xs transition"
+                >
+                  VỀ TRANG CHỦ
+                </Link>
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
     </main>

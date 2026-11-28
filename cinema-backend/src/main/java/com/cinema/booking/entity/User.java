@@ -45,6 +45,30 @@ public class User {
     @Builder.Default
     private UserStatus status = UserStatus.ACTIVE;
 
+    @Column(name = "member_code", unique = true, length = 32)
+    private String memberCode;
+
+    @Column(name = "avatar_asset_id", length = 64)
+    private String avatarAssetId;
+
+    @Column(name = "avatar_url", length = 500)
+    private String avatarUrl;
+
+    @Column(name = "auth_provider", length = 20)
+    @Builder.Default
+    private String authProvider = "LOCAL";
+
+    @Column(name = "has_local_password")
+    @Builder.Default
+    private Boolean hasLocalPassword = true;
+
+    @Column(name = "password_changed_at")
+    private LocalDateTime passwordChangedAt;
+
+    @Column(name = "token_version")
+    @Builder.Default
+    private Integer tokenVersion = 1;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

@@ -85,7 +85,24 @@ export const AuthProvider = ({ children }) => {
     return res;
   };
 
-  // 9. Đăng xuất
+  // 9. Cập nhật user trực tiếp (vd: sau khi upload/gỡ avatar S3)
+  const syncUser = (userData) => {
+    if (!userData) return;
+    const normalized = normalizeUser(userData);
+    setUser(normalized);
+    localStorage.setItem('user_info', JSON.stringify(normalized));
+  };
+
+  // 10. Cập nhật cả session token mới (vd: sau khi đổi mật khẩu / thu hồi phiên khác)
+  const applyAuthSession = (authData) => {
+    if (!authData?.user) return;
+    const accessToken = authData.accessToken ?? authData.token;
+    if (accessToken) localStorage.setItem('access_token', accessToken);
+    if (authData.refreshToken) localStorage.setItem('refresh_token', authData.refreshToken);
+    syncUser(authData.user);
+  };
+
+  // 11. Đăng xuất
   const logout = () => {
     clearSession(localStorage);
     setUser(null);
@@ -104,6 +121,8 @@ export const AuthProvider = ({ children }) => {
         resetPassword,
         changePassword,
         updateProfile,
+        syncUser,
+        applyAuthSession,
         logout,
         setUser,
         handleLoginSuccess,

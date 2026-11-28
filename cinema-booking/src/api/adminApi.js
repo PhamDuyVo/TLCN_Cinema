@@ -13,6 +13,16 @@ export const adminApi = {
   createCinema: (data) => axiosClient.post('/admin/cinemas', data),
   updateCinema: (id, data) => axiosClient.put(`/admin/cinemas/${id}`, data),
   updateCinemaStatus: (id, status) => axiosClient.patch(`/admin/cinemas/${id}/status`, { status }),
+  uploadCinemaImage: (formData) =>
+    axiosClient.post('/admin/cinemas/upload-image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  getCinemaGallery: (cinemaId) => axiosClient.get(`/admin/cinemas/${cinemaId}/gallery`),
+  addCinemaGalleryImage: (cinemaId, data) => axiosClient.post(`/admin/cinemas/${cinemaId}/gallery`, data),
+  reorderCinemaGallery: (cinemaId, imageIds) =>
+    axiosClient.put(`/admin/cinemas/${cinemaId}/gallery/reorder`, { imageIds }),
+  deleteCinemaGalleryImage: (cinemaId, imageId) =>
+    axiosClient.delete(`/admin/cinemas/${cinemaId}/gallery/${imageId}`),
 
   // Phòng chiếu (Halls)
   createHall: (cinemaId, data) => axiosClient.post(`/admin/cinemas/${cinemaId}/halls`, data),

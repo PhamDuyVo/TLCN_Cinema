@@ -46,14 +46,20 @@ public class GoogleTokenVerifier {
 
     String verifiedEmail(JsonNode claims) {
         String email = claims.path("email").asText();
-        if (!clientId.equals(claims.path("aud").asText())
-                || !clientId.equals(claims.path("azp").asText())
-                || claims.path("sub").asText().isBlank()
-                || !claims.path("email_verified").asBoolean()
-                || claims.path("exp").asLong() <= Instant.now().getEpochSecond()
-                || email.isBlank()
-                // Without a stored Google subject, only link email identities Google owns.
-                || !email.toLowerCase(java.util.Locale.ROOT).endsWith("@gmail.com")) {
+        String aud = claims.path("aud").asText();
+        String azp = claims.path("azp").asText();
+        boolean clientMatches = clientId.equals(aud) || clientId.equals(azp);
+        boolean emailVerified = claims.path("email_verified").asBoolean(false)
+                || "true".equalsIgnoreCase(claims.path("email_verified").asText());
+        long now = Instant.now().getEpochSecond();
+        long exp = claims.path("exp").asLong(0);
+        if (exp == 0 && claims.hasNonNull("expires_in")) {
+            exp = now + claims.path("expires_in").asLong(0);
+        }
+        if (!clientMatches
+                || !emailVerified
+                || exp <= now
+                || email.isBlank()) {
             throw new BadCredentialsException("Google identity cannot be verified; use email sign-in");
         }
         return email;

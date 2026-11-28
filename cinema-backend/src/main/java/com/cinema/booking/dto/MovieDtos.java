@@ -23,8 +23,14 @@ public class MovieDtos {
         private LocalDate endDate;
         private String ageRating;
         private String posterUrl;
+        private String posterMediaAssetId;
         private String bannerUrl;
         private String trailerUrl;
+        private String trailerSourceType;
+        private String trailerYoutubeVideoId;
+        private String trailerYoutubeUrl;
+        private String trailerMediaAssetId;
+        private Integer trailerDuration;
         private String description;
         private String director;
         private String cast;

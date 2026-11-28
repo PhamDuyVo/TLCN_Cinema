@@ -3,26 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 import showtimeApi from '../../api/showtimeApi';
 import bookingApi from '../../api/bookingApi';
 import useCountdown from '../../hooks/useCountdown';
+import { CinemaErrorState } from '../../components/common/CinemaStates';
 import { canSelectSeat, dataOf, errorMessage, timedHold, safeUrl } from '../../utils/booking';
 import { formatCurrency, formatDateTime } from '../../utils/format';
-import { Popcorn, Ticket, MapPin, Clock, Calendar, Check, AlertCircle } from 'lucide-react';
+import { Popcorn, Clock, AlertCircle } from 'lucide-react';
 
 const CinemaHall3D = lazy(() => import('../../components/booking/CinemaHall3D'));
 
-const defaultComboImages = {
-  popcorn: 'https://images.unsplash.com/photo-1585647347384-2593bc35786b?auto=format&fit=crop&w=400&q=80',
-  drink: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=400&q=80',
-  combo: 'https://images.unsplash.com/photo-1572177191856-3cde618dee1f?auto=format&fit=crop&w=400&q=80',
-  tea: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=400&q=80',
-};
-
 function getComboImage(combo) {
   if (safeUrl(combo.imageUrl)) return safeUrl(combo.imageUrl);
-  const name = (combo.name || '').toLowerCase();
-  if (name.includes('combo') || name.includes('pack') || name.includes('đôi')) return defaultComboImages.combo;
-  if (name.includes('trà') || name.includes('tea')) return defaultComboImages.tea;
-  if (name.includes('nước') || name.includes('coca') || name.includes('pepsi')) return defaultComboImages.drink;
-  return defaultComboImages.popcorn;
+  return '/images/concession-combo-banner.jpg';
 }
 
 export default function BookingSeatPage() {
@@ -166,29 +156,34 @@ function BookingSession({ showtimeId }) {
   const grandTotal = totalSeatAmount + totalComboAmount;
 
   return (
-    <main className="min-h-screen text-zinc-100 py-8 pb-20">
-      <div className="max-w-7xl mx-auto px-4">
-        {/* Header Breadcrumbs & Status Bar */}
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-6 pb-4 border-b border-[#2E2E38]">
+    <div className="min-h-screen text-[#F5F3EF] py-8 pb-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        {/* Stepper & Header */}
+        <div className="flex flex-wrap justify-between items-end gap-4 mb-8 pb-5 border-b border-white/8">
           <div>
-            <span className="text-[#E50914] text-xs font-black tracking-widest uppercase">
-              BƯỚC 1 / 2: CHỌN GHẾ & BẮP NƯỚC
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-black text-white mt-0.5">
-              {show?.movieTitle || 'Đang tải thông tin phim…'}
+            <div className="flex items-center gap-2 text-[11px] font-mono-code text-[#71717A] mb-2">
+              <span className="text-[#D71932] font-semibold">01. Chọn ghế &amp; Bắp nước</span>
+              <span>/</span>
+              <span>02. Thanh toán</span>
+              <span>/</span>
+              <span>03. Vé điện tử</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#F5F3EF] tracking-tight">
+              {show?.movieTitle || 'Đang tải thông tin suất chiếu…'}
             </h1>
-            <p className="text-xs text-[#A1A1AA] mt-1">
-              {show?.cinemaName} • {show?.hallName} • {formatDateTime(show?.startTime)}
+            <p className="text-xs sm:text-sm text-[#A1A1AA] mt-1">
+              {show?.cinemaName} · {show?.hallName} · {formatDateTime(show?.startTime)}
             </p>
           </div>
 
-          {/* Countdown Clock */}
           {own.length > 0 && !expired && (
-            <div className="flex items-center gap-2 bg-[#1B1B23] border border-[#E50914] px-4 py-2 rounded-xl shadow-lg shadow-red-900/30">
-              <Clock className="w-4 h-4 text-[#E50914] animate-pulse" />
-              <div className="text-right"> 
-                <span className="text-[10px] text-zinc-400 block -mb-1">Thời gian giữ ghế</span>
-                <span className="text-lg font-black text-[#E50914] font-mono tracking-wider">
+            <div className="flex items-center gap-3 bg-[#101014] border border-[#D71932]/50 px-4 py-2.5 rounded-xl">
+              <Clock className="w-4 h-4 text-[#D71932]" />
+              <div className="text-right">
+                <span className="text-[10px] text-[#71717A] block leading-none mb-1">
+                  Thời gian giữ ghế
+                </span>
+                <span className="text-lg font-bold text-[#F5F3EF] font-mono-code leading-none">
                   {formattedTime}
                 </span>
               </div>
@@ -197,23 +192,29 @@ function BookingSession({ showtimeId }) {
         </div>
 
         {error && (
-          <div role="alert" className="bg-red-950/80 border border-red-800 p-4 rounded-xl mb-6 text-sm flex items-center justify-between text-red-200">
+          <div
+            role="alert"
+            className="bg-red-950/60 border border-red-800/70 p-4 rounded-xl mb-6 text-sm flex items-center justify-between text-red-200"
+          >
             <span className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0" /> {error}
             </span>
-            <button onClick={refresh} className="underline text-xs cursor-pointer font-bold text-white">
+            <button onClick={refresh} className="underline text-xs cursor-pointer font-semibold text-white">
               Tải lại trạng thái
             </button>
           </div>
         )}
 
         {expired && (
-          <div role="alert" className="bg-red-950/80 border border-red-800 p-4 rounded-xl mb-6 text-sm flex items-center justify-between text-red-200">
+          <div
+            role="alert"
+            className="bg-red-950/60 border border-red-800/70 p-4 rounded-xl mb-6 text-sm flex items-center justify-between text-red-200"
+          >
             <span>Phiên giữ ghế đã hết hạn. Vui lòng bấm để chọn lại ghế.</span>
             <button
               disabled={busy || !online}
               onClick={() => save([])}
-              className="px-3 py-1 bg-[#E50914] rounded-lg text-xs font-bold text-white hover:bg-[#C24132] disabled:opacity-40 cursor-pointer"
+              className="px-3.5 py-1.5 bg-[#D71932] rounded-lg text-xs font-semibold text-white hover:bg-[#E52840] disabled:opacity-40 cursor-pointer"
             >
               Bắt đầu phiên mới
             </button>
@@ -221,56 +222,61 @@ function BookingSession({ showtimeId }) {
         )}
 
         {!map ? (
-          <div className="py-24 text-center text-zinc-400">
-            <div className="w-8 h-8 border-4 border-[#E50914] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm">Đang tải sơ đồ phòng chiếu…</p>
-          </div>
+          error ? (
+            <CinemaErrorState message={error} onRetry={refresh} />
+          ) : (
+            <div className="py-24 text-center text-[#A1A1AA]">
+              <div className="w-8 h-8 border-2 border-[#D71932] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <p className="text-sm">Đang tải sơ đồ phòng chiếu…</p>
+            </div>
+          )
         ) : (
           <div className="grid lg:grid-cols-3 gap-8 items-start">
-            {/* Left 2 Columns: Seat Matrix + Bắp Nước */}
+            {/* Left 2 Columns: Seat Map & Combos */}
             <div className="lg:col-span-2 space-y-8">
               {/* SECTION 1: SEAT MAP */}
-              <section className="bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-5 sm:p-6 overflow-hidden shadow-2xl">
+              <section className="bg-[#101014] border border-white/10 rounded-2xl p-5 sm:p-6 overflow-hidden">
                 <div className="flex justify-between items-center mb-6">
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5 bg-[#17171C] p-1 rounded-xl border border-white/8">
                     {['2D', '3D'].map((mode) => (
                       <button
                         key={mode}
+                        type="button"
                         aria-pressed={view === mode}
                         onClick={() => setView(mode)}
-                        className={`px-4 py-1.5 rounded-lg text-xs font-black transition cursor-pointer ${
+                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                           view === mode
-                            ? 'bg-[#E50914] text-white shadow-md shadow-red-900/40'
-                            : 'bg-[#121218] text-[#A1A1AA] hover:text-white border border-[#2E2E38]'
+                            ? 'bg-[#D71932] text-white'
+                            : 'text-[#A1A1AA] hover:text-[#F5F3EF]'
                         }`}
                       >
                         {mode}
                       </button>
                     ))}
                   </div>
-                  <span className="text-[11px] text-[#E50914] font-semibold hidden sm:inline">
-                    Chọn tối đa 8 ghế/lần đặt
+                  <span className="text-xs text-[#71717A] hidden sm:inline">
+                    Tối đa 8 ghế mỗi lượt đặt
                   </span>
                 </div>
 
                 {view === '2D' ? (
                   <div className="overflow-x-auto">
                     <div className="min-w-max p-4">
-                      {/* Cinema Curved Screen */}
-                      <div className="relative mb-14 text-center">
-                        <div className="w-3/4 mx-auto h-2 bg-gradient-to-r from-transparent via-[#E50914] to-transparent rounded-full shadow-[0_0_25px_rgba(229,9,20,0.6)]" />
-                        <span className="inline-block mt-2 text-[10px] uppercase tracking-widest text-[#E50914] font-bold">
-                          MÀN HÌNH CHIẾU
+                      {/* Curved Cinema Screen */}
+                      <div className="relative mb-12 text-center">
+                        <div className="w-3/4 mx-auto h-1.5 bg-gradient-to-r from-transparent via-[#F5F3EF]/60 to-transparent rounded-full" />
+                        <span className="inline-block mt-2.5 text-[10px] font-mono-code uppercase tracking-[0.25em] text-[#71717A]">
+                          Màn hình chiếu
                         </span>
                       </div>
 
                       {/* Seat Grid */}
-                      <div className="space-y-3">
+                      <div className="space-y-2.5">
                         {Object.entries(rows)
                           .sort(([a], [b]) => a.localeCompare(b))
                           .map(([row, seats]) => (
-                            <div key={row} className="flex gap-2 items-center justify-center">
-                              <span className="w-6 text-center text-xs font-bold text-zinc-400">
+                            <div key={row} className="flex gap-2.5 items-center justify-center">
+                              <span className="w-6 text-center text-xs font-mono-code font-medium text-[#71717A]">
                                 {row}
                               </span>
                               <div
@@ -278,33 +284,43 @@ function BookingSession({ showtimeId }) {
                                 style={{
                                   gridTemplateColumns: `repeat(${Math.max(
                                     ...map.seats.map((s) => s.layoutCol ?? s.seatCol)
-                                  )}, 2rem)`,
+                                  )}, 2.1rem)`,
                                 }}
                               >
-                                {seats.map((seat) => (
-                                  <button
-                                    key={seat.id}
-                                    style={{ gridColumn: seat.layoutCol ?? seat.seatCol }}
-                                    title={`${seat.seatNumber} · ${seat.seatType} · ${formatCurrency(
-                                      seat.finalPrice
-                                    )} · ${seat.status}`}
-                                    aria-label={`Ghế ${seat.seatNumber}`}
-                                    aria-pressed={own.includes(seat.id)}
-                                    disabled={
-                                      busy || expired || !online || !canSelectSeat(seat, own)
-                                    }
-                                    onClick={() => toggle(seat)}
-                                    className={`h-8 rounded-lg border text-xs font-black transition transform active:scale-95 disabled:opacity-30 cursor-pointer ${
-                                      own.includes(seat.id)
-                                        ? 'bg-[#E50914] border-[#E50914] text-white shadow-md shadow-red-900/40'
-                                        : canSelectSeat(seat, own)
-                                        ? 'bg-[#121218] border-[#2E2E38] text-zinc-300 hover:border-[#E50914] hover:text-white'
-                                        : 'bg-[#09090D] border-[#1C1C24] text-zinc-600 cursor-not-allowed'
-                                    }`}
-                                  >
-                                    {seat.seatCol}
-                                  </button>
-                                ))}
+                                {seats.map((seat) => {
+                                  const isSelected = own.includes(seat.id);
+                                  const selectable = canSelectSeat(seat, own);
+                                  const isVip = seat.seatType?.toUpperCase() === 'VIP';
+                                  const isCouple = seat.seatType?.toUpperCase() === 'COUPLE';
+
+                                  return (
+                                    <button
+                                      key={seat.id}
+                                      type="button"
+                                      style={{ gridColumn: seat.layoutCol ?? seat.seatCol }}
+                                      title={`${seat.seatNumber} · ${seat.seatType} · ${formatCurrency(
+                                        seat.finalPrice
+                                      )} · ${seat.status}`}
+                                      aria-label={`Ghế ${seat.seatNumber}`}
+                                      aria-pressed={isSelected}
+                                      disabled={busy || expired || !online || !selectable}
+                                      onClick={() => toggle(seat)}
+                                      className={`h-8 rounded-lg border text-xs font-mono-code font-semibold transition-transform active:scale-95 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed ${
+                                        isSelected
+                                          ? 'bg-[#D71932] border-[#D71932] text-white'
+                                          : !selectable
+                                          ? 'bg-[#09090B] border-white/5 text-zinc-700'
+                                          : isVip
+                                          ? 'bg-[#1E1914] border-amber-500/40 text-amber-200 hover:border-amber-400'
+                                          : isCouple
+                                          ? 'bg-[#1D151B] border-rose-400/40 text-rose-200 hover:border-rose-300'
+                                          : 'bg-[#17171C] border-white/12 text-[#F5F3EF] hover:border-white/40'
+                                      }`}
+                                    >
+                                      {seat.seatCol}
+                                    </button>
+                                  );
+                                })}
                               </div>
                             </div>
                           ))}
@@ -312,7 +328,13 @@ function BookingSession({ showtimeId }) {
                     </div>
                   </div>
                 ) : (
-                  <Suspense fallback={<p role="status" className="py-20 text-center text-zinc-400">Đang tải không gian 3D…</p>}>
+                  <Suspense
+                    fallback={
+                      <p role="status" className="py-20 text-center text-[#A1A1AA] text-sm">
+                        Đang tải không gian phòng chiếu 3D…
+                      </p>
+                    }
+                  >
                     <CinemaHall3D
                       seats={map.seats}
                       selectedIds={own}
@@ -323,64 +345,71 @@ function BookingSession({ showtimeId }) {
                 )}
 
                 {/* Legend */}
-                <div className="mt-8 pt-4 border-t border-[#2E2E38] flex flex-wrap justify-center items-center gap-6 text-xs text-[#A1A1AA]">
+                <div className="mt-8 pt-4 border-t border-white/8 flex flex-wrap justify-center items-center gap-5 text-xs text-[#A1A1AA]">
                   <div className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded bg-[#E50914] border border-[#E50914]" />
-                    <span className="font-semibold text-white">Đang chọn</span>
+                    <span className="w-4 h-4 rounded bg-[#D71932]" />
+                    <span className="text-[#F5F3EF]">Đang chọn</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded bg-[#121218] border border-[#2E2E38]" />
-                    <span>Ghế trống</span>
+                    <span className="w-4 h-4 rounded bg-[#17171C] border border-white/15" />
+                    <span>Ghế thường</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded bg-[#09090D] border border-[#1C1C24] opacity-60" />
-                    <span className="text-zinc-600">Đã bán / Đang giữ</span>
+                    <span className="w-4 h-4 rounded bg-[#1E1914] border border-amber-500/40" />
+                    <span>Ghế VIP</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-4 h-4 rounded bg-[#1D151B] border border-rose-400/40" />
+                    <span>Ghế đôi</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-4 h-4 rounded bg-[#09090B] border border-white/5 opacity-40" />
+                    <span className="text-[#71717A]">Đã bán / Đang giữ</span>
                   </div>
                 </div>
               </section>
 
-              {/* SECTION 2: BẮP NƯỚC (CONCESSION MENU) */}
-              <section className="bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-6 shadow-2xl">
-                <div className="flex items-center justify-between mb-5 pb-3 border-b border-[#2E2E38]">
+              {/* SECTION 2: CONCESSION COMBOS */}
+              <section className="bg-[#101014] border border-white/10 rounded-2xl p-5 sm:p-6">
+                <div className="flex items-center justify-between mb-5 pb-4 border-b border-white/8">
                   <div>
-                    <h2 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
-                      <Popcorn className="w-5 h-5 text-[#E50914]" /> CHỌN BẮP NƯỚC (COMBO ƯU ĐÃI)
+                    <h2 className="text-lg font-semibold text-[#F5F3EF] flex items-center gap-2">
+                      <Popcorn className="w-4 h-4 text-[#D71932]" /> Chọn bắp nước kèm vé
                     </h2>
-                    <p className="text-xs text-[#A1A1AA] mt-1">
-                      Thưởng thức bắp rang bơ nóng hổi và nước ngọt mát lạnh, nhận tại quầy Concession trước giờ chiếu
+                    <p className="text-xs text-[#71717A] mt-1">
+                      Nhận combo trực tiếp tại quầy Concession trước giờ chiếu
                     </p>
                   </div>
-                  <span className="hidden sm:inline-block text-[11px] font-bold text-[#E50914] bg-[#E50914]/10 border border-[#E50914]/30 px-3 py-1 rounded-full uppercase">
-                    Tiết kiệm đến 20%
-                  </span>
                 </div>
 
                 {!combos.length ? (
-                  <p className="text-xs text-zinc-500 py-6 text-center">Chưa có combo bắp nước khả dụng.</p>
+                  <p className="text-xs text-[#71717A] py-6 text-center">
+                    Chưa có combo bắp nước khả dụng.
+                  </p>
                 ) : (
                   <div className="grid sm:grid-cols-2 gap-4">
                     {combos.map((combo) => (
                       <div
                         key={combo.id}
-                        className="bg-[#121218] border border-[#2E2E38] hover:border-[#E50914]/60 rounded-xl p-3.5 flex gap-3.5 items-center justify-between transition group"
+                        className="bg-[#17171C] border border-white/8 rounded-xl p-3.5 flex gap-3.5 items-center justify-between"
                       >
                         <img
                           src={getComboImage(combo)}
                           alt={combo.name}
-                          className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover shrink-0 border border-[#2E2E38]"
+                          className="w-16 h-16 rounded-lg object-cover shrink-0 border border-white/10"
                         />
-                        <div className="flex-1 min-w-0 pr-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-white line-clamp-1 group-hover:text-[#E50914] transition">
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-xs sm:text-sm text-[#F5F3EF] line-clamp-1">
                             {combo.name}
                           </h3>
-                          <p className="text-[11px] text-[#A1A1AA] line-clamp-2 mt-0.5 leading-snug">
+                          <p className="text-[11px] text-[#71717A] line-clamp-2 mt-0.5">
                             {combo.description}
                           </p>
-                          <p className="text-[#E50914] font-extrabold text-xs sm:text-sm mt-1.5">
+                          <p className="text-[#F5F3EF] font-mono-code font-semibold text-xs sm:text-sm mt-1">
                             {formatCurrency(combo.price)}
                           </p>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0 bg-[#1B1B23] p-1 rounded-lg border border-[#2E2E38]">
+                        <div className="flex items-center gap-1.5 shrink-0 bg-[#101014] p-1 rounded-lg border border-white/8">
                           <button
                             type="button"
                             disabled={busy || expired || !online || !(quantities[combo.id] > 0)}
@@ -391,11 +420,11 @@ function BookingSession({ showtimeId }) {
                                 [combo.id]: Math.max(0, (q[combo.id] || 0) - 1),
                               }))
                             }
-                            className="w-7 h-7 rounded bg-[#121218] hover:bg-[#252530] border border-[#2E2E38] disabled:opacity-30 text-white flex items-center justify-center font-bold text-sm cursor-pointer"
+                            className="w-7 h-7 rounded bg-[#17171C] hover:bg-white/10 disabled:opacity-30 text-[#F5F3EF] flex items-center justify-center text-sm cursor-pointer"
                           >
                             −
                           </button>
-                          <span className="w-5 text-center text-xs font-bold text-white">
+                          <span className="w-5 text-center text-xs font-mono-code font-semibold text-[#F5F3EF]">
                             {quantities[combo.id] || 0}
                           </span>
                           <button
@@ -408,7 +437,7 @@ function BookingSession({ showtimeId }) {
                                 [combo.id]: (q[combo.id] || 0) + 1,
                               }))
                             }
-                            className="w-7 h-7 rounded bg-[#881337] hover:bg-[#590D22] disabled:opacity-30 text-white flex items-center justify-center font-bold text-sm cursor-pointer"
+                            className="w-7 h-7 rounded bg-[#D71932] hover:bg-[#E52840] disabled:opacity-30 text-white flex items-center justify-center text-sm cursor-pointer"
                           >
                             +
                           </button>
@@ -420,87 +449,89 @@ function BookingSession({ showtimeId }) {
               </section>
             </div>
 
-            {/* Right Column: Aside Order Summary */}
-            <aside className="bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-6 h-fit sticky top-24 space-y-5 shadow-2xl">
-              <h2 className="font-black text-sm uppercase tracking-wider text-white border-b border-[#2E2E38] pb-3 flex items-center justify-between">
-                <span>THÔNG TIN ĐẶT VÉ</span>
-                <span className="text-[10px] text-[#E50914] font-bold">Tạm tính</span>
-              </h2>
-
-              {/* Show Information */}
-              <div className="space-y-1.5 text-xs text-zinc-300">
-                <p className="font-bold text-sm text-white line-clamp-1">{show?.movieTitle}</p>
-                <p className="text-[#A1A1AA]">{show?.cinemaName} • {show?.hallName}</p>
-                <p className="text-[#E50914] font-semibold">{formatDateTime(show?.startTime)}</p>
+            {/* Right Column: Sticky Order Summary */}
+            <aside className="bg-[#101014] border border-white/10 rounded-2xl p-6 h-fit sticky top-24 space-y-5">
+              <div className="border-b border-white/8 pb-3 flex items-center justify-between">
+                <h2 className="font-semibold text-sm text-[#F5F3EF]">Thông tin đặt vé</h2>
+                <span className="text-[11px] text-[#71717A]">Tạm tính</span>
               </div>
 
-              {/* Selected Seats List */}
-              <div className="pt-3 border-t border-[#2E2E38] space-y-2">
-                <p className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex justify-between">
-                  <span>Ghế ngồi:</span>
-                  <span className="text-[#E50914]">{chosen.length} ghế</span>
+              <div className="space-y-1 text-xs">
+                <p className="font-semibold text-sm text-[#F5F3EF] line-clamp-1">{show?.movieTitle}</p>
+                <p className="text-[#A1A1AA]">
+                  {show?.cinemaName} · {show?.hallName}
                 </p>
+                <p className="text-[#D71932] font-mono-code font-medium pt-0.5">
+                  {formatDateTime(show?.startTime)}
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-white/8 space-y-2">
+                <div className="text-xs font-medium text-[#A1A1AA] flex justify-between">
+                  <span>Ghế đã chọn</span>
+                  <span className="text-[#F5F3EF] font-mono-code">{chosen.length} ghế</span>
+                </div>
                 {chosen.length > 0 ? (
-                  <div className="space-y-1 text-xs">
+                  <div className="space-y-1.5 text-xs">
                     {chosen.map((s) => (
-                      <div key={s.id} className="flex justify-between items-center text-zinc-200">
-                        <span>Ghế {s.seatNumber} ({s.seatType})</span>
-                        <span className="font-semibold text-white">{formatCurrency(s.finalPrice)}</span>
+                      <div key={s.id} className="flex justify-between items-center text-[#F5F3EF]">
+                        <span>
+                          Ghế {s.seatNumber} <span className="text-[#71717A]">({s.seatType})</span>
+                        </span>
+                        <span className="font-mono-code">{formatCurrency(s.finalPrice)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-zinc-500 italic">Chưa chọn ghế ngồi</p>
+                  <p className="text-xs text-[#71717A]">Chưa chọn ghế</p>
                 )}
               </div>
 
-              {/* Selected Combos List */}
-              <div className="pt-3 border-t border-[#2E2E38] space-y-2">
-                <p className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex justify-between">
-                  <span>Bắp nước:</span>
-                  <span className="text-[#E50914]">
+              <div className="pt-3 border-t border-white/8 space-y-2">
+                <div className="text-xs font-medium text-[#A1A1AA] flex justify-between">
+                  <span>Bắp nước</span>
+                  <span className="text-[#F5F3EF] font-mono-code">
                     {selectedCombosList.reduce((acc, c) => acc + c.quantity, 0)} món
                   </span>
-                </p>
+                </div>
                 {selectedCombosList.length > 0 ? (
                   <div className="space-y-1.5 text-xs">
                     {selectedCombosList.map((item) => (
-                      <div key={item.id} className="flex justify-between items-center text-zinc-200">
+                      <div key={item.id} className="flex justify-between items-center text-[#F5F3EF]">
                         <span className="truncate pr-2">
-                          {item.quantity}x {item.name}
+                          {item.quantity}× {item.name}
                         </span>
-                        <span className="font-semibold text-[#E50914] shrink-0">
-                          {formatCurrency(item.total)}
-                        </span>
+                        <span className="font-mono-code shrink-0">{formatCurrency(item.total)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-zinc-500 italic">Chưa chọn bắp nước</p>
+                  <p className="text-xs text-[#71717A]">Chưa chọn bắp nước</p>
                 )}
               </div>
 
-              {/* Grand Total */}
-              <div className="pt-4 border-t border-[#2E2E38]">
-                <div className="flex justify-between items-end mb-4">
-                  <span className="text-xs text-zinc-400">Tổng thanh toán:</span>
-                  <span className="text-2xl font-black text-[#E50914]">
+              <div className="pt-4 border-t border-white/8">
+                <div className="flex justify-between items-baseline mb-4">
+                  <span className="text-xs text-[#A1A1AA]">Tổng cộng</span>
+                  <span className="text-2xl font-bold text-[#F5F3EF] font-mono-code">
                     {formatCurrency(grandTotal)}
                   </span>
                 </div>
 
                 <button
+                  type="button"
                   disabled={!chosen.length || busy || expired || !online}
                   onClick={handleContinue}
-                  className="w-full bg-[#E50914] hover:bg-[#C24132] disabled:bg-[#1C1C24] disabled:text-zinc-600 text-white rounded-xl py-3.5 font-black text-xs uppercase tracking-wider shadow-lg shadow-red-900/40 transition transform active:scale-95 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed text-center"
+                  className="w-full bg-[#D71932] hover:bg-[#E52840] disabled:bg-[#17171C] disabled:text-[#71717A] text-white rounded-xl py-3.5 font-semibold text-xs uppercase tracking-wider transition active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
                   TIẾP TỤC THANH TOÁN
                 </button>
 
                 <button
+                  type="button"
                   disabled={!chosen.length || busy}
                   onClick={() => save([], true)}
-                  className="w-full text-zinc-400 hover:text-white text-xs mt-3 transition disabled:opacity-40 cursor-pointer"
+                  className="w-full text-[#71717A] hover:text-[#F5F3EF] text-xs mt-3 transition disabled:opacity-40 cursor-pointer"
                 >
                   Bỏ chọn tất cả ghế
                 </button>
@@ -509,6 +540,6 @@ function BookingSession({ showtimeId }) {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

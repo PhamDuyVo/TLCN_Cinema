@@ -51,11 +51,30 @@ public class Movie {
     @Column(name = "poster_url", length = 500)
     private String posterUrl;
 
+    @Column(name = "poster_media_asset_id", length = 36)
+    private String posterMediaAssetId;
+
     @Column(name = "banner_url", length = 500)
     private String bannerUrl;
 
     @Column(name = "trailer_url", length = 500)
     private String trailerUrl;
+
+    @Column(name = "trailer_source_type", length = 20)
+    @Builder.Default
+    private String trailerSourceType = "YOUTUBE"; // NONE, YOUTUBE, S3
+
+    @Column(name = "trailer_youtube_video_id", length = 32)
+    private String trailerYoutubeVideoId;
+
+    @Column(name = "trailer_youtube_url", length = 500)
+    private String trailerYoutubeUrl;
+
+    @Column(name = "trailer_media_asset_id", length = 36)
+    private String trailerMediaAssetId;
+
+    @Column(name = "trailer_duration")
+    private Integer trailerDuration;
 
     @Column(columnDefinition = "TEXT")
     private String description;

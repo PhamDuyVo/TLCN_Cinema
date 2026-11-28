@@ -1,154 +1,209 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatDate } from '../../utils/format';
 import { safeUrl } from '../../utils/booking';
-import { Play, Ticket, Clock, Tag, Globe, MessageSquare, Calendar } from 'lucide-react';
+import { PosterTiltStage } from '../common/CinemaMotion';
+import { useCinemaPortal } from '../common/CinemaPortal';
+import useAuth from '../../hooks/useAuth';
+import { useWatchlist } from '../../context/WatchlistContext';
+import { Play, Ticket, Clock, Film, Heart } from 'lucide-react';
 
-export default function MovieCard({ movie, onWatchTrailer }) {
-  const navigate = useNavigate();
+export default function MovieCard({ movie, onWatchTrailer, variant = 'default' }) {
   const [imageError, setImageError] = useState(false);
+  const posterBoxRef = useRef(null);
+  const { openPortal } = useCinemaPortal();
+  const { user } = useAuth();
+  const { isWishlisted, toggleWatchlist } = useWatchlist();
+  const navigate = useNavigate();
+  const wishlisted = isWishlisted(movie?.id);
 
-  // Age rating badge colors (National Cinema Standard)
+  const handleOpenDetail = (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const rect = posterBoxRef.current?.getBoundingClientRect();
+    if (!rect || rect.width < 10) return;
+    e.preventDefault();
+    navigate(`/movies/${movie.id}`, {
+      state: {
+        discoveryPoster: {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        },
+      },
+    });
+  };
+
   const getAgeBadgeStyle = (rating) => {
-    switch (rating) {
+    switch ((rating || '').toUpperCase()) {
       case 'P':
-        return 'bg-emerald-600 text-white';
+        return 'bg-emerald-600/90 text-white';
       case 'K':
-        return 'bg-sky-600 text-white';
+        return 'bg-sky-600/90 text-white';
       case 'T13':
       case 'C13':
-        return 'bg-[#e67e22] text-white';
+        return 'bg-amber-600/90 text-white';
       case 'T16':
       case 'C16':
-        return 'bg-[#d35400] text-white';
+        return 'bg-orange-600/90 text-white';
       case 'T18':
       case 'C18':
-        return 'bg-[#E50914] text-white';
+        return 'bg-[#D71932] text-white';
       default:
-        return 'bg-zinc-700 text-white';
+        return 'bg-zinc-800/90 text-zinc-200';
     }
   };
 
-  const posterSrc = !imageError && safeUrl(movie?.posterUrl)
-    ? safeUrl(movie.posterUrl)
-    : 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=600&auto=format&fit=crop';
+  const posterSrc = !imageError && safeUrl(movie?.posterUrl) ? safeUrl(movie.posterUrl) : '';
+  const isCompact = variant === 'compact';
 
-  const goToDetail = () => {
-    navigate(`/movies/${movie.id}`);
+  const handleTriggerTrailer = (e) => {
+    e?.stopPropagation?.();
+    if (onWatchTrailer) {
+      onWatchTrailer(movie.trailerUrl, movie.title, posterBoxRef.current, movie);
+    } else {
+      openPortal({ movie, trailerUrl: movie.trailerUrl, sourceEl: posterBoxRef.current });
+    }
   };
 
   return (
-    <div className="group bg-[#1B1B23] rounded-2xl overflow-hidden border border-[#2E2E38] hover:border-[#E50914]/60 shadow-xl hover:shadow-[0_10px_25px_rgba(229,9,20,0.25)] transition-all duration-300 flex flex-col justify-between hover:-translate-y-1">
-      {/* 1. Poster Container */}
-      <div
-        onClick={goToDetail}
-        className="relative aspect-[2/3] w-full bg-[#121218] overflow-hidden cursor-pointer"
-        title={`Xem chi tiết phim ${movie.title}`}
-      >
-        <img
-          src={posterSrc}
-          alt={movie.title}
-          loading="lazy"
-          onError={() => setImageError(true)}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-        />
-
-        {/* Top-Left Dual Badges: [2D] [T18] */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
-          <span className="bg-black/85 border border-[#E50914] text-[#E50914] text-[10px] font-black px-2 py-0.5 rounded shadow">
-            2D
-          </span>
-          {movie.ageRating && (
-            <span
-              className={`text-[11px] font-black tracking-wider uppercase px-2.5 py-0.5 rounded shadow ${getAgeBadgeStyle(
-                movie.ageRating
-              )}`}
-            >
-              {movie.ageRating}
-            </span>
+    <article className="group flex flex-col">
+      {/* Poster with 3D Interactive Tilt & Projector Sheen */}
+      <PosterTiltStage>
+        <div
+          ref={posterBoxRef}
+          className="relative aspect-[2/3] w-full rounded-xl overflow-hidden bg-[#17171C] border border-white/8 group-hover:border-white/20 transition-colors duration-300 cursor-pointer"
+        >
+          {posterSrc ? (
+            <img
+              src={posterSrc}
+              alt={movie.title}
+              loading="lazy"
+              onError={() => setImageError(true)}
+              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center bg-[#141316] text-[#71717A] gap-2">
+              <Film className="w-8 h-8 opacity-40" />
+              <span className="text-[11px]">Poster chưa cập nhật</span>
+            </div>
           )}
-        </div>
+          <Link to={`/movies/${movie.id}`} onClick={handleOpenDetail} aria-label={`Xem chi tiết phim ${movie.title}`}
+            className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-white" />
 
-        {/* Hover Red Cinema Ambient Overlay */}
-        <div className="absolute inset-0 bg-[#09090D]/90 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 p-4 flex flex-col justify-center text-xs space-y-2 pointer-events-none">
-          <h4 className="font-extrabold text-sm text-[#F8FAFC] group-hover:text-[#E50914] line-clamp-2 leading-tight transition-colors">
-            {movie.title} {movie.ageRating && `(${movie.ageRating})`}
-          </h4>
-
-          <div className="space-y-1.5 text-zinc-300 text-[11px] pt-1">
-            <p className="flex items-center gap-1.5">
-              <Tag className="w-3.5 h-3.5 text-[#E50914] shrink-0" />
-              <span className="line-clamp-1">
-                {movie.genres?.length ? movie.genres.join(', ') : 'Chưa cập nhật'}
-              </span>
-            </p>
-            <p className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#E50914] shrink-0" />
-              <span>{movie.durationMinutes || 120}'</span>
-            </p>
-            <p className="flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-[#E50914] shrink-0" />
-              <span>{movie.country || 'Quốc tế'}</span>
-            </p>
-            <p className="flex items-center gap-1.5">
-              <MessageSquare className="w-3.5 h-3.5 text-[#E50914] shrink-0" />
-              <span>{movie.language || 'Phụ đề tiếng Việt'}</span>
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Movie Info Below Poster */}
-      <div className="p-3.5 flex-1 flex flex-col justify-between">
-        <div>
-          <Link
-            to={`/movies/${movie.id}`}
-            className="block font-bold text-sm text-[#F8FAFC] group-hover:text-[#E50914] transition-colors line-clamp-1 leading-snug"
-            title={movie.title}
-          >
-            {movie.title} {movie.ageRating && `(${movie.ageRating})`}
-          </Link>
-
-          <div className="flex items-center gap-2.5 text-[11px] text-[#A1A1AA] mt-1.5">
-            {movie.durationMinutes != null && (
-              <span className="flex items-center gap-1">
-                <Clock className="w-3 h-3 text-[#E50914]" /> {movie.durationMinutes}'
-              </span>
-            )}
-            {movie.releaseDate && (
-              <span className="flex items-center gap-1">
-                <Calendar className="w-3 h-3 text-[#C24132]" /> {formatDate(movie.releaseDate)}
+          {/* Top subtle gradient & Age badge */}
+          <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none">
+            {movie.ageRating && (
+              <span
+                className={`text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded ${getAgeBadgeStyle(
+                  movie.ageRating
+                )}`}
+              >
+                {movie.ageRating}
               </span>
             )}
           </div>
-        </div>
 
-        {/* 3. Action Buttons: Trailer & Đặt Vé */}
-        <div className="mt-3.5 pt-3 border-t border-[#2E2E38] flex items-center gap-2">
-          {/* Button 1: Trailer */}
           <button
             type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              if (onWatchTrailer) {
-                onWatchTrailer(movie.trailerUrl, movie.title);
+              if (!user) {
+                navigate('/login');
+                return;
               }
+              toggleWatchlist(movie.id).catch(() => {});
             }}
-            className="flex-1 py-2 px-2 rounded-xl bg-[#121218] hover:bg-[#252530] text-[#F8FAFC] border border-[#2E2E38] text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer"
+            aria-label={wishlisted ? `Bỏ lưu ${movie.title}` : `Lưu ${movie.title} vào My Cinema`}
+            className={`absolute top-3 right-3 z-20 w-8 h-8 rounded-full backdrop-blur-md border flex items-center justify-center transition cursor-pointer ${
+              wishlisted
+                ? 'bg-[#D71932]/90 border-[#D71932] text-white'
+                : 'bg-black/50 border-white/15 text-[#F5F3EF]/85 hover:bg-black/75 opacity-0 group-hover:opacity-100 focus:opacity-100'
+            }`}
           >
-            <Play className="w-3 h-3 text-[#E50914] fill-[#E50914]" /> Trailer
+            <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-current' : ''}`} />
           </button>
 
-          {/* Button 2: Đặt Vé (Cinema Red) */}
+          {/* Hover Reveal Action Scrim (Desktop) */}
+          <div className="absolute z-20 inset-x-0 bottom-0 p-3.5 pt-14 bg-gradient-to-t from-[#09090B] via-[#09090B]/85 to-transparent opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-events-none transition-opacity duration-300 flex flex-col gap-2">
+            <div className="text-[11px] text-[#A1A1AA] line-clamp-1">
+              {movie.genres?.length ? movie.genres.slice(0, 2).join(' · ') : 'Điện ảnh chiếu rạp'}
+            </div>
+            <div className="flex items-center gap-2 pointer-events-auto">
+              {movie.trailerUrl && (
+                <button
+                  type="button"
+                  onClick={handleTriggerTrailer}
+                  className="px-3 py-2 rounded-lg bg-white/12 hover:bg-white/20 text-[#F5F3EF] text-xs font-medium flex items-center justify-center gap-1.5 backdrop-blur-sm transition cursor-pointer"
+                  aria-label={`Xem trailer ${movie.title}`}
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Trailer</span>
+                </button>
+              )}
+              <Link
+                to={`/movies/${movie.id}#showtimes`}
+                onClick={(e) => e.stopPropagation()}
+                className="flex-1 py-2 px-3 rounded-lg bg-[#D71932] hover:bg-[#E52840] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+              >
+                <Ticket className="w-3.5 h-3.5" />
+                <span>Đặt vé</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </PosterTiltStage>
+
+      {/* Clean Editorial Caption Below Poster */}
+      <div className="pt-3 flex-1 flex flex-col justify-between gap-2">
+        <div>
           <Link
             to={`/movies/${movie.id}`}
-            className="flex-1 py-2 px-2 rounded-xl bg-[#E50914] hover:bg-[#C24132] text-white text-xs font-black flex items-center justify-center gap-1 shadow-md shadow-red-900/30 transition active:scale-95 text-center"
+            className="block font-semibold text-sm text-[#F5F3EF] group-hover:text-white transition-colors line-clamp-1 leading-snug"
+            title={movie.title}
           >
-            <Ticket className="w-3.5 h-3.5 text-white" /> Đặt Vé
+            {movie.title}
           </Link>
+
+          <div className="flex items-center gap-2 text-xs text-[#A1A1AA] mt-1">
+            {movie.durationMinutes != null && (
+              <span className="inline-flex items-center gap-1 font-mono-code text-[11px]">
+                <Clock className="w-3 h-3 text-[#71717A]" />
+                {movie.durationMinutes}&apos;
+              </span>
+            )}
+            {movie.durationMinutes != null && movie.releaseDate && (
+              <span className="text-[#71717A]">·</span>
+            )}
+            {movie.releaseDate && (
+              <span className="text-[11px] text-[#71717A]">{formatDate(movie.releaseDate)}</span>
+            )}
+          </div>
         </div>
+
+        {/* Touch/Mobile Quick Actions (hidden on desktop hover devices where overlay handles it) */}
+        {!isCompact && (
+          <div className="flex sm:hidden items-center gap-2 pt-1">
+            {movie.trailerUrl && (
+              <button
+                type="button"
+                onClick={handleTriggerTrailer}
+                className="px-2.5 py-1.5 rounded-lg bg-[#17171C] border border-white/10 text-[#F5F3EF] text-[11px] font-medium inline-flex items-center gap-1"
+              >
+                <Play className="w-3 h-3 fill-current" /> Trailer
+              </button>
+            )}
+            <Link
+              to={`/movies/${movie.id}#showtimes`}
+              className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#D71932] text-white text-[11px] font-semibold text-center"
+            >
+              Đặt vé
+            </Link>
+          </div>
+        )}
       </div>
-    </div>
+    </article>
   );
 }

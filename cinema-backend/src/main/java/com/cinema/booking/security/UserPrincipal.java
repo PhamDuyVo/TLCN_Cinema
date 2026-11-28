@@ -18,6 +18,7 @@ public class UserPrincipal implements UserDetails {
     private final String email;
     private final String password;
     private final boolean enabled;
+    private final Integer tokenVersion;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public static UserPrincipal create(User user) {
@@ -27,6 +28,7 @@ public class UserPrincipal implements UserDetails {
                 user.getEmail(),
                 user.getPasswordHash(),
                 user.getStatus() == User.UserStatus.ACTIVE,
+                user.getTokenVersion() != null ? user.getTokenVersion() : 1,
                 Collections.singletonList(authority)
         );
     }

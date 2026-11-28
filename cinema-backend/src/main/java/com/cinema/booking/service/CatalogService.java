@@ -23,8 +23,10 @@ public class CatalogService {
 
     private final GenreRepository genreRepository;
     private final CinemaRepository cinemaRepository;
+    private final CinemaImageRepository cinemaImageRepository;
     private final HallRepository hallRepository;
     private final ShowtimeRepository showtimeRepository;
+    private final MediaAssetService mediaAssetService;
 
     public List<GenreDto> getGenres() {
         return genreRepository.findAll(Sort.by("name")).stream()
@@ -118,7 +120,54 @@ public class CatalogService {
     }
 
     private CinemaDto toCinemaDto(Cinema c) {
-        return new CinemaDto(c.getId(), c.getName(), c.getAddress(), c.getCity(), c.getHotline());
+        List<CinemaImageDto> gallery = cinemaImageRepository
+                .findByCinemaIdOrderByDisplayOrderAscIdAsc(c.getId())
+                .stream()
+                .map(img -> new CinemaImageDto(
+                        img.getId(),
+                        resolveMediaRef(img.getImageUrl()),
+                        img.getCaption(),
+                        img.getDisplayOrder()
+                ))
+                .toList();
+        int hallCount = (int) hallRepository.findByCinemaId(c.getId()).stream()
+                .filter(h -> "active".equalsIgnoreCase(h.getStatus()))
+                .count();
+        List<String> amenityList = parseAmenities(c.getAmenities());
+        return new CinemaDto(
+                c.getId(),
+                c.getName(),
+                c.getAddress(),
+                c.getCity(),
+                c.getHotline(),
+                c.getStatus(),
+                resolveMediaRef(c.getCoverImage()),
+                c.getDescription(),
+                c.getLatitude(),
+                c.getLongitude(),
+                c.getOpeningHours(),
+                amenityList,
+                hallCount,
+                gallery
+        );
+    }
+
+    private String resolveMediaRef(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) return rawUrl;
+        if (rawUrl.startsWith("media:")) {
+            String assetId = rawUrl.substring("media:".length()).trim();
+            String resolved = mediaAssetService.resolvePresignedGetUrl(assetId);
+            return resolved != null ? resolved : rawUrl;
+        }
+        return rawUrl;
+    }
+
+    private static List<String> parseAmenities(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 
     private static LocalDate parseDate(String dateStr) {

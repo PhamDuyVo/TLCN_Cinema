@@ -8,6 +8,8 @@ import com.cinema.booking.entity.*;
 import com.cinema.booking.repository.*;
 import com.cinema.booking.service.MovieService;
 import com.cinema.booking.service.AdminStatsService;
+import com.cinema.booking.service.CinemaStorageService;
+import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -30,6 +32,8 @@ public class AdminController {
     private final MovieRepository movieRepository;
     private final MovieService movieService;
     private final CinemaRepository cinemaRepository;
+    private final CinemaImageRepository cinemaImageRepository;
+    private final CinemaStorageService cinemaStorageService;
     private final HallRepository hallRepository;
     private final SeatRepository seatRepository;
     private final SeatTypeRepository seatTypeRepository;
@@ -137,6 +141,14 @@ public class AdminController {
 
     // ==================== CINEMAS CRUD ====================
 
+    @PostMapping("/cinemas/upload-image")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, String>>> uploadCinemaImage(
+            @RequestParam("file") MultipartFile file) {
+        String url = cinemaStorageService.storeCinemaImage(file);
+        return ResponseEntity.ok(ApiResponse.success("Tải ảnh lên thành công!", Map.of("url", url)));
+    }
+
     @PostMapping("/cinemas")
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Cinema>> createCinema(@RequestBody Map<String, Object> payload) {
@@ -146,6 +158,12 @@ public class AdminController {
                 .city(payload.get("city") != null ? String.valueOf(payload.get("city")) : "")
                 .hotline(payload.get("phone") != null ? String.valueOf(payload.get("phone")) : null)
                 .status(payload.get("status") != null ? String.valueOf(payload.get("status")) : "active")
+                .coverImage(asNullableString(payload.get("coverImage")))
+                .description(asNullableString(payload.get("description")))
+                .latitude(asNullableDouble(payload.get("latitude")))
+                .longitude(asNullableDouble(payload.get("longitude")))
+                .openingHours(asNullableString(payload.get("openingHours")))
+                .amenities(asAmenitiesString(payload.get("amenities")))
                 .build();
         Cinema saved = cinemaRepository.save(cinema);
         return ResponseEntity.ok(ApiResponse.success("Thêm rạp chiếu thành công!", saved));
@@ -157,13 +175,117 @@ public class AdminController {
                                                             @RequestBody Map<String, Object> payload) {
         Cinema cinema = cinemaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Rạp chiếu không tồn tại"));
+        String oldCover = cinema.getCoverImage();
         if (payload.get("name") != null) cinema.setName(String.valueOf(payload.get("name")));
         if (payload.get("address") != null) cinema.setAddress(String.valueOf(payload.get("address")));
         if (payload.get("city") != null) cinema.setCity(String.valueOf(payload.get("city")));
         if (payload.get("phone") != null) cinema.setHotline(String.valueOf(payload.get("phone")));
         if (payload.get("status") != null) cinema.setStatus(String.valueOf(payload.get("status")));
+        if (payload.containsKey("coverImage")) cinema.setCoverImage(asNullableString(payload.get("coverImage")));
+        if (payload.containsKey("description")) cinema.setDescription(asNullableString(payload.get("description")));
+        if (payload.containsKey("latitude")) cinema.setLatitude(asNullableDouble(payload.get("latitude")));
+        if (payload.containsKey("longitude")) cinema.setLongitude(asNullableDouble(payload.get("longitude")));
+        if (payload.containsKey("openingHours")) cinema.setOpeningHours(asNullableString(payload.get("openingHours")));
+        if (payload.containsKey("amenities")) cinema.setAmenities(asAmenitiesString(payload.get("amenities")));
         Cinema saved = cinemaRepository.save(cinema);
+        if (oldCover != null && !oldCover.equals(saved.getCoverImage())) {
+            cinemaStorageService.deleteLocalImageIfManaged(oldCover);
+        }
         return ResponseEntity.ok(ApiResponse.success("Cập nhật rạp chiếu thành công!", saved));
+    }
+
+    @GetMapping("/cinemas/{id}/gallery")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<CinemaImage>>> getCinemaGallery(@PathVariable Long id) {
+        cinemaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Rạp chiếu không tồn tại"));
+        return ResponseEntity.ok(ApiResponse.success(cinemaImageRepository.findByCinemaIdOrderByDisplayOrderAscIdAsc(id)));
+    }
+
+    @PostMapping("/cinemas/{id}/gallery")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<CinemaImage>> addCinemaGalleryImage(@PathVariable Long id,
+                                                                          @RequestBody Map<String, Object> payload) {
+        cinemaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Rạp chiếu không tồn tại"));
+        String imageUrl = asNullableString(payload.get("imageUrl"));
+        if (imageUrl == null) {
+            throw new IllegalArgumentException("Đường dẫn ảnh không được để trống");
+        }
+        List<CinemaImage> existing = cinemaImageRepository.findByCinemaIdOrderByDisplayOrderAscIdAsc(id);
+        int order = payload.get("displayOrder") instanceof Number n ? n.intValue() : existing.size();
+        CinemaImage image = CinemaImage.builder()
+                .cinemaId(id)
+                .imageUrl(imageUrl)
+                .caption(asNullableString(payload.get("caption")))
+                .displayOrder(order)
+                .build();
+        return ResponseEntity.ok(ApiResponse.success("Đã thêm ảnh vào gallery!", cinemaImageRepository.save(image)));
+    }
+
+    @PutMapping("/cinemas/{id}/gallery/reorder")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ResponseEntity<ApiResponse<List<CinemaImage>>> reorderCinemaGallery(@PathVariable Long id,
+                                                                               @RequestBody Map<String, Object> payload) {
+        cinemaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Rạp chiếu không tồn tại"));
+        Object rawIds = payload.get("imageIds");
+        if (!(rawIds instanceof List<?> ids)) {
+            throw new IllegalArgumentException("Danh sách thứ tự ảnh không hợp lệ");
+        }
+        List<CinemaImage> existing = cinemaImageRepository.findByCinemaIdOrderByDisplayOrderAscIdAsc(id);
+        Map<Long, CinemaImage> byId = existing.stream().collect(Collectors.toMap(CinemaImage::getId, img -> img));
+        int idx = 0;
+        for (Object obj : ids) {
+            if (obj instanceof Number n) {
+                CinemaImage img = byId.get(n.longValue());
+                if (img != null) {
+                    img.setDisplayOrder(idx++);
+                    cinemaImageRepository.save(img);
+                }
+            }
+        }
+        return ResponseEntity.ok(ApiResponse.success("Đã cập nhật thứ tự gallery!",
+                cinemaImageRepository.findByCinemaIdOrderByDisplayOrderAscIdAsc(id)));
+    }
+
+    @DeleteMapping("/cinemas/{id}/gallery/{imageId}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ResponseEntity<ApiResponse<Void>> deleteCinemaGalleryImage(@PathVariable Long id,
+                                                                      @PathVariable Long imageId) {
+        CinemaImage img = cinemaImageRepository.findByIdAndCinemaId(imageId, id)
+                .orElseThrow(() -> new IllegalArgumentException("Ảnh không tồn tại"));
+        cinemaImageRepository.delete(img);
+        cinemaStorageService.deleteLocalImageIfManaged(img.getImageUrl());
+        return ResponseEntity.ok(ApiResponse.success("Đã xóa ảnh khỏi gallery!", null));
+    }
+
+    private static String asNullableString(Object val) {
+        if (val == null) return null;
+        String s = String.valueOf(val).trim();
+        return s.isEmpty() || "null".equals(s) ? null : s;
+    }
+
+    private static Double asNullableDouble(Object val) {
+        if (val == null) return null;
+        if (val instanceof Number n) return n.doubleValue();
+        try {
+            String s = String.valueOf(val).trim();
+            return s.isEmpty() ? null : Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String asAmenitiesString(Object val) {
+        if (val == null) return null;
+        if (val instanceof List<?> list) {
+            return list.stream().map(String::valueOf).map(String::trim).filter(s -> !s.isEmpty())
+                    .collect(Collectors.joining(", "));
+        }
+        return asNullableString(val);
     }
 
     @DeleteMapping("/cinemas/{id}")

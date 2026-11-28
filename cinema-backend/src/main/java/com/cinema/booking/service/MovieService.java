@@ -18,6 +18,7 @@ public class MovieService {
 
     private final MovieRepository movieRepository;
     private final MediaService mediaService;
+    private final MediaAssetService mediaAssetService;
     private final jakarta.persistence.EntityManager entityManager;
 
     @Transactional
@@ -42,7 +43,51 @@ public class MovieService {
         movie.setCountry(input.getCountry());
         movie.setLanguage(input.getLanguage());
         movie.setStatus(input.getStatus());
-        // Media URLs are changed only through verified media endpoints. Preserve legacy URLs.
+
+        // Poster media (S3 MediaAsset or legacy URL)
+        if (input.getPosterMediaAssetId() != null) {
+            String aid = input.getPosterMediaAssetId().trim();
+            movie.setPosterMediaAssetId(aid.isEmpty() ? null : aid);
+        }
+        if (input.getPosterUrl() != null && !input.getPosterUrl().isBlank()) {
+            movie.setPosterUrl(input.getPosterUrl().trim());
+        }
+
+        // Dual-source Trailer (NONE | YOUTUBE | S3)
+        if (input.getTrailerSourceType() != null) {
+            String srcType = input.getTrailerSourceType().trim().toUpperCase();
+            if (!java.util.Set.of("NONE", "YOUTUBE", "S3").contains(srcType)) {
+                throw new IllegalArgumentException("Nguồn trailer phải là NONE, YOUTUBE hoặc S3");
+            }
+            movie.setTrailerSourceType(srcType);
+            if ("NONE".equals(srcType)) {
+                movie.setTrailerUrl(null);
+                movie.setTrailerYoutubeUrl(null);
+                movie.setTrailerYoutubeVideoId(null);
+                movie.setTrailerMediaAssetId(null);
+                movie.setTrailerDuration(null);
+            } else if ("YOUTUBE".equals(srcType)) {
+                String ytUrl = input.getTrailerYoutubeUrl() != null ? input.getTrailerYoutubeUrl() : input.getTrailerUrl();
+                String ytId = extractYoutubeId(ytUrl);
+                if (ytId == null) {
+                    throw new IllegalArgumentException("Đường dẫn YouTube không hợp lệ.");
+                }
+                movie.setTrailerYoutubeVideoId(ytId);
+                movie.setTrailerYoutubeUrl("https://www.youtube.com/watch?v=" + ytId);
+                movie.setTrailerUrl("https://www.youtube.com/watch?v=" + ytId);
+            } else if ("S3".equals(srcType)) {
+                String tAssetId = input.getTrailerMediaAssetId();
+                if (tAssetId == null || tAssetId.isBlank()) {
+                    throw new IllegalArgumentException("Vui lòng chọn hoặc tải lên video trailer S3.");
+                }
+                movie.setTrailerMediaAssetId(tAssetId.trim());
+                movie.setTrailerDuration(input.getTrailerDuration());
+                movie.setTrailerUrl("media:" + tAssetId.trim());
+            }
+        } else if (input.getTrailerUrl() != null) {
+            movie.setTrailerUrl(input.getTrailerUrl());
+        }
+
         return mapToDto(movieRepository.save(movie));
     }
 
@@ -72,6 +117,21 @@ public class MovieService {
     }
 
     public MovieDetailDto mapToDto(Movie m) {
+        String resolvedPoster = mediaAssetService.resolveMediaUrl(m.getPosterMediaAssetId(), m.getPosterUrl());
+        String sourceType = m.getTrailerSourceType();
+        if (sourceType == null || sourceType.isBlank()) {
+            if (m.getTrailerMediaAssetId() != null && !m.getTrailerMediaAssetId().isBlank()) sourceType = "S3";
+            else if (m.getTrailerUrl() != null && !m.getTrailerUrl().isBlank()) sourceType = "YOUTUBE";
+            else sourceType = "NONE";
+        }
+        String resolvedTrailer = "S3".equalsIgnoreCase(sourceType)
+                ? mediaAssetService.resolveMediaUrl(m.getTrailerMediaAssetId(), m.getTrailerUrl())
+                : "NONE".equalsIgnoreCase(sourceType)
+                ? null
+                : (m.getTrailerYoutubeUrl() != null && !m.getTrailerYoutubeUrl().isBlank()
+                    ? m.getTrailerYoutubeUrl()
+                    : m.getTrailerUrl());
+
         return MovieDetailDto.builder()
                 .id(m.getId())
                 .title(m.getTitle())
@@ -80,9 +140,15 @@ public class MovieService {
                 .releaseDate(m.getReleaseDate())
                 .endDate(m.getEndDate())
                 .ageRating(m.getAgeRating())
-                .posterUrl(m.getPosterUrl())
+                .posterUrl(resolvedPoster)
+                .posterMediaAssetId(m.getPosterMediaAssetId())
                 .bannerUrl(m.getBannerUrl())
-                .trailerUrl(m.getTrailerUrl())
+                .trailerUrl(resolvedTrailer)
+                .trailerSourceType(sourceType)
+                .trailerYoutubeVideoId(m.getTrailerYoutubeVideoId() != null ? m.getTrailerYoutubeVideoId() : extractYoutubeId(resolvedTrailer))
+                .trailerYoutubeUrl(m.getTrailerYoutubeUrl())
+                .trailerMediaAssetId(m.getTrailerMediaAssetId())
+                .trailerDuration(m.getTrailerDuration())
                 .description(m.getDescription())
                 .director(m.getDirector())
                 .cast(m.getCast())
@@ -91,5 +157,13 @@ public class MovieService {
                 .status(m.getStatus())
                 .genres(m.getGenres().stream().map(Genre::getName).collect(Collectors.toList()))
                 .build();
+    }
+
+    private static String extractYoutubeId(String url) {
+        if (url == null || url.isBlank()) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?:youtu\\.be/|youtube\\.com/(?:embed/|v/|watch\\?v=|watch\\?.+&v=))([\\w-]{11})")
+                .matcher(url);
+        return m.find() ? m.group(1) : null;
     }
 }

@@ -22,6 +22,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider tokenProvider;
     private final CustomUserDetailsService customUserDetailsService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.cinema.booking.repository.UserSessionRepository userSessionRepository;
+
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
@@ -36,6 +39,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (!userDetails.isEnabled() || !userDetails.isAccountNonLocked()) {
                     filterChain.doFilter(request, response);
                     return;
+                }
+
+                if (userDetails instanceof UserPrincipal principal) {
+                    Integer tokenVersion = tokenProvider.getTokenVersionFromToken(jwt);
+                    if (tokenVersion != null && tokenVersion > 0 && !tokenVersion.equals(principal.getTokenVersion())) {
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+                    String sid = tokenProvider.getSessionIdFromToken(jwt);
+                    if (sid != null && userSessionRepository != null) {
+                        var sessionOpt = userSessionRepository.findByIdAndUserId(sid, principal.getId());
+                        if (sessionOpt.isPresent() && sessionOpt.get().getRevokedAt() != null) {
+                            filterChain.doFilter(request, response);
+                            return;
+                        }
+                    }
                 }
 
                 UsernamePasswordAuthenticationToken authentication =

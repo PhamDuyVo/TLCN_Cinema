@@ -1,29 +1,56 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { motion, AnimatePresence, useScroll, useTransform, useReducedMotion } from 'framer-motion';
 import MovieCard from '../../components/movie/MovieCard';
 import QuickBookingBar from '../../components/booking/QuickBookingBar';
-import TrailerModal from '../../components/common/TrailerModal';
+import { useCinemaPortal } from '../../components/common/CinemaPortal';
+import {
+  CinemaReveal,
+  TextMaskReveal,
+  StaggerGroup,
+  StaggerItem,
+  CINEMA_EASE,
+} from '../../components/common/CinemaMotion';
+import {
+  CinemaErrorState,
+  CinemaEmptyState,
+  MovieGridSkeleton,
+} from '../../components/common/CinemaStates';
 import movieApi from '../../api/movieApi';
 import { dataOf, errorMessage, safeUrl } from '../../utils/booking';
+import { formatDate } from '../../utils/format';
 import {
   Ticket,
   Play,
-  Sparkles,
+  Pause,
   ChevronRight,
   ChevronLeft,
-  Loader2,
+  Clock,
+  Calendar,
+  ArrowUpRight,
 } from 'lucide-react';
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const reduced = false;
+  const heroRef = useRef(null);
+
   const [nowShowingMovies, setNowShowingMovies] = useState([]);
   const [comingSoonMovies, setComingSoonMovies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [trailerModal, setTrailerModal] = useState({ open: false, url: '', title: '' });
+  const [heroPaused, setHeroPaused] = useState(false);
+  const { openPortal, status: portalStatus } = useCinemaPortal();
 
-  // 1. Fetch both now_showing and coming_soon movies simultaneously
+  const { scrollYProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  const heroBgY = useTransform(scrollYProgress, [0, 1], ['0%', '18%']);
+  const heroTextOpacity = useTransform(scrollYProgress, [0, 0.75], [1, 0.25]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -50,287 +77,502 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [retry]);
 
-  // Featured banner slides
   const bannerMovies =
     nowShowingMovies.length > 0
       ? nowShowingMovies.slice(0, 4)
       : comingSoonMovies.slice(0, 4);
-  const featured = bannerMovies[currentSlide] || bannerMovies[0] || {
-    id: 1,
-    title: 'AVATAR: DÒNG CHẢY CỦA NƯỚC',
-    description:
-      'Hành trình trở lại hành tinh Pandora rực rỡ với định dạng chiếu IMAX 3D siêu chân thực tại hệ thống rạp UTE Cinema.',
-    bannerUrl:
-      'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=1600&auto=format&fit=crop',
-    trailerUrl: 'https://www.youtube.com/watch?v=d9MyW72ELq0',
-  };
 
-  // Auto rotate banner every 7s
+  const featured = bannerMovies[currentSlide] ||
+    bannerMovies[0] || {
+      id: null,
+      title: 'Trải nghiệm điện ảnh đích thực tại UTE Cinema',
+      description:
+        'Hệ thống rạp chiếu hiện đại với công nghệ hình ảnh Laser, âm thanh Dolby Atmos và tính năng chọn ghế 3D trực quan.',
+      bannerUrl: '/images/cinema-hall-editorial.jpg',
+    };
+
   useEffect(() => {
-    if (bannerMovies.length <= 1) return;
+    if (bannerMovies.length <= 1 || heroPaused || reduced || portalStatus !== 'idle') return;
     const interval = setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % bannerMovies.length);
-    }, 7000);
+    }, 7500);
     return () => clearInterval(interval);
-  }, [bannerMovies.length]);
+  }, [bannerMovies.length, heroPaused, reduced, portalStatus]);
 
-  const handleWatchTrailer = (url, title) => {
-    setTrailerModal({ open: true, url, title });
+  const handleWatchTrailer = (url, title, sourceEl, movie) => {
+    openPortal({
+      movie: movie || featured,
+      trailerUrl: url,
+      sourceEl,
+    });
   };
 
+  const heroImageSrc =
+    safeUrl(featured.bannerUrl || featured.posterUrl) || '/images/cinema-hall-editorial.jpg';
+
   return (
-    <div className="w-full pb-20 text-slate-100">
-      {/* 1. Hero Banner Slider Carousel */}
-      <div className="relative w-full h-[400px] md:h-[480px] bg-[#09090D] overflow-hidden border-b border-[#2E2E38] group">
-        <img
-          src={
-            safeUrl(featured.bannerUrl || featured.posterUrl) ||
-            'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=1600&auto=format&fit=crop'
-          }
-          alt={featured.title}
-          className="w-full h-full object-cover opacity-50 transition-all duration-1000 ease-out"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#09090D] via-[#09090D]/50 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#09090D]/95 via-[#09090D]/50 to-transparent" />
+    <div className="w-full pb-24 text-[#F5F3EF]">
+      {/* 1. CINEMATIC HERO STAGE */}
+      <section
+        ref={heroRef}
+        className="relative w-full h-[76vh] min-h-[520px] max-h-[760px] bg-[#09090B] overflow-hidden border-b border-white/8"
+      >
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={featured.id || 'fallback-hero'}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.7, ease: CINEMA_EASE }}
+            style={reduced ? undefined : { y: heroBgY }}
+            className="absolute inset-0 will-change-transform"
+          >
+            <img
+              src={heroImageSrc}
+              alt={featured.title}
+              className="w-full h-full object-cover opacity-85 ute-ken-burns"
+            />
+          </motion.div>
+        </AnimatePresence>
 
-        {/* Carousel Content */}
-        <div className="absolute bottom-16 left-0 right-0 max-w-7xl mx-auto px-4 flex justify-between items-end">
-          <div className="max-w-2xl">
-            <span className="bg-[#E50914] text-white text-[11px] font-black px-3.5 py-1 rounded uppercase tracking-widest inline-flex items-center gap-1.5 shadow-md shadow-red-900/40">
-              <Sparkles className="w-3 h-3 text-white" /> SIÊU PHẨM CHIẾU RẠP 2026
-            </span>
-            <h1 className="text-3xl md:text-5xl font-black text-white mt-3 tracking-wide drop-shadow-lg line-clamp-2 uppercase">
-              {featured.title}
-            </h1>
-            <p className="text-zinc-300 text-xs md:text-sm mt-3 line-clamp-2 max-w-xl leading-relaxed">
-              {featured.description ||
-                'Trải nghiệm điện ảnh đỉnh cao chuẩn quốc tế với hệ thống âm thanh vòm Dolby Atmos và góc nhìn thực tế 3D POV tại UTE Cinema.'}
-            </p>
+        {/* Cinematic Multi-layer Scrims */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#17181B] via-[#17181B]/25 to-[#17181B]/10 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#17181B]/90 via-[#17181B]/50 to-transparent pointer-events-none" />
 
-            <div className="flex items-center gap-4 mt-6">
-              <button
-                onClick={() => navigate(`/movies/${featured.id}`)}
-                className="bg-[#E50914] hover:bg-[#C24132] text-white px-6 py-2.5 rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-red-900/40 transition active:scale-95 cursor-pointer"
-              >
-                <Ticket className="w-4 h-4 text-white" /> ĐẶT VÉ NGAY
-              </button>
+        {/* Hero Content */}
+        <motion.div
+          style={reduced ? undefined : { opacity: heroTextOpacity }}
+          className="relative z-10 h-full max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-16 md:pb-20"
+        >
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
+            <div className="max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#A1A1AA] mb-3">
+                <span className="inline-flex items-center gap-1.5 text-[#F5F3EF] font-medium">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D71932]" />
+                  Đang công chiếu
+                </span>
+                {featured.ageRating && (
+                  <>
+                    <span>·</span>
+                    <span className="px-2 py-0.5 rounded bg-white/10 text-[#F5F3EF] font-mono-code text-[11px]">
+                      {featured.ageRating}
+                    </span>
+                  </>
+                )}
+                {featured.durationMinutes && (
+                  <>
+                    <span>·</span>
+                    <span className="font-mono-code text-[11px]">{featured.durationMinutes} phút</span>
+                  </>
+                )}
+              </div>
 
-              {featured.trailerUrl && (
+              <TextMaskReveal key={`title-${featured.id || 'default'}`}>
+                <h1 className="text-3xl sm:text-4xl lg:text-[48px] font-bold text-[#F5F3EF] tracking-tight leading-[1.12] break-words">
+                  {featured.title}
+                </h1>
+              </TextMaskReveal>
+
+              <p className="text-[#A1A1AA] text-sm sm:text-base mt-3.5 line-clamp-2 max-w-xl leading-relaxed">
+                {featured.description ||
+                  'Khám phá trải nghiệm điện ảnh chuẩn quốc tế với hệ thống phòng chiếu hiện đại và đặt ghế 3D trực quan.'}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 mt-6">
                 <button
-                  onClick={() => handleWatchTrailer(featured.trailerUrl, featured.title)}
-                  className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer backdrop-blur-sm"
+                  type="button"
+                  onClick={() =>
+                    navigate(featured.id ? `/movies/${featured.id}` : '/showtimes')
+                  }
+                  className="bg-[#D71932] hover:bg-[#E52840] text-white px-6 py-3 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition active:scale-[0.98] cursor-pointer"
                 >
-                  <Play className="w-4 h-4 text-[#E50914] fill-[#E50914]" /> Xem Trailer
+                  <Ticket className="w-4 h-4" />
+                  <span>Đặt vé ngay</span>
                 </button>
-              )}
+
+                {featured.trailerUrl && (
+                  <button
+                    type="button"
+                    onClick={() => handleWatchTrailer(featured.trailerUrl, featured.title)}
+                    className="bg-white/8 hover:bg-white/15 text-[#F5F3EF] border border-white/15 px-5 py-3 rounded-xl font-medium text-xs sm:text-sm inline-flex items-center gap-2 transition cursor-pointer backdrop-blur-md"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current text-[#D71932]" />
+                    <span>Xem trailer</span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Subtle Editorial Slider Controls */}
+            {bannerMovies.length > 1 && (
+              <div className="flex items-center gap-4 self-start md:self-end">
+                <span className="font-mono-code text-xs text-[#A1A1AA]">
+                  0{currentSlide + 1} / 0{bannerMovies.length}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {bannerMovies.map((m, idx) => (
+                    <button
+                      key={m.id || idx}
+                      type="button"
+                      onClick={() => setCurrentSlide(idx)}
+                      aria-label={`Chọn phim ${idx + 1}`}
+                      className={`h-1 rounded-full transition-all duration-300 cursor-pointer ${
+                        currentSlide === idx ? 'w-8 bg-[#D71932]' : 'w-3 bg-white/25 hover:bg-white/45'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setHeroPaused(value => !value)}
+                    aria-label={heroPaused ? 'Tiếp tục tự động chuyển phim' : 'Tạm dừng tự động chuyển phim'}
+                    aria-pressed={heroPaused}
+                    className="w-9 h-9 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 text-[#F5F3EF] flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#D6A35D]"
+                  >
+                    {heroPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCurrentSlide((prev) => (prev === 0 ? bannerMovies.length - 1 : prev - 1))
+                    }
+                    className="w-9 h-9 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 text-[#F5F3EF] flex items-center justify-center transition cursor-pointer"
+                    aria-label="Phim trước"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentSlide((prev) => (prev + 1) % bannerMovies.length)}
+                    className="w-9 h-9 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 text-[#F5F3EF] flex items-center justify-center transition cursor-pointer"
+                    aria-label="Phim tiếp theo"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
+        </motion.div>
+      </section>
 
-          {/* Slide Indicator Dots */}
-          {bannerMovies.length > 1 && (
-            <div className="hidden sm:flex items-center gap-2 pb-2">
-              {bannerMovies.map((_, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setCurrentSlide(idx)}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    currentSlide === idx ? 'w-8 bg-[#E50914]' : 'w-2 bg-zinc-700 hover:bg-zinc-500'
-                  }`}
-                  aria-label={`Slide ${idx + 1}`}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Carousel Next/Prev Controls */}
-        {bannerMovies.length > 1 && (
-          <>
-            <button
-              onClick={() =>
-                setCurrentSlide((prev) => (prev === 0 ? bannerMovies.length - 1 : prev - 1))
-              }
-              className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center border border-white/20 opacity-0 group-hover:opacity-100 transition cursor-pointer"
-              aria-label="Previous slide"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-            <button
-              onClick={() =>
-                setCurrentSlide((prev) => (prev + 1) % bannerMovies.length)
-              }
-              className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center border border-white/20 opacity-0 group-hover:opacity-100 transition cursor-pointer"
-              aria-label="Next slide"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-          </>
-        )}
-      </div>
-
-      {/* 2. Thanh Đặt Vé Nhanh Khối Surface Card Chuẩn Cinema Dark */}
+      {/* 2. QUICK BOOKING STRIP */}
       <QuickBookingBar />
 
-      {/* 3. Section Phim: PHIM ĐANG CHIẾU & PHIM SẮP CHIẾU (Hiển thị dọc, lăn chuột xem liền mạch) */}
-      <div className="max-w-7xl mx-auto px-4 mt-14 relative">
-        {/* Soft Burgundy/Red Glow Background behind Now Showing */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-56 bg-[#881337]/15 blur-3xl pointer-events-none rounded-full" />
+      {/* 3. MOVIE SHOWCASE (NOW SHOWING + COMING SOON BELOW) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-16 space-y-20">
+        {/* SECTION A: PHIM ĐANG CHIẾU */}
+        <section aria-labelledby="now-showing-heading">
+          <CinemaReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 pb-4 border-b border-white/8">
+            <div>
+              <p className="text-[11px] font-mono-code uppercase tracking-[0.2em] text-[#A1A1AA] mb-1.5">
+                Lịch chiếu tuần này
+              </p>
+              <h2
+                id="now-showing-heading"
+                className="text-2xl sm:text-3xl font-bold text-[#F5F3EF] tracking-tight"
+              >
+                Phim đang chiếu
+              </h2>
+            </div>
+            <Link
+              to="/movies"
+              className="text-xs font-medium text-[#A1A1AA] hover:text-[#F5F3EF] inline-flex items-center gap-1 transition"
+            >
+              <span>Xem tất cả phim</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </CinemaReveal>
 
-        {/* ================= SECTION 1: PHIM ĐANG CHIẾU ================= */}
-        <div className="relative text-center mb-8">
-          <h2 className="text-3xl sm:text-4xl font-black text-[#F8FAFC] tracking-widest uppercase font-['Bebas_Neue',sans-serif]">
-            PHIM ĐANG CHIẾU
-          </h2>
-          <div className="w-20 h-1 bg-[#E50914] mx-auto mt-2 rounded-full" />
-        </div>
+          {loading ? (
+            <MovieGridSkeleton count={4} />
+          ) : error ? (
+            <CinemaErrorState message={error} onRetry={() => setRetry((r) => r + 1)} />
+          ) : nowShowingMovies.length === 0 ? (
+            <CinemaEmptyState
+              title="Hiện chưa có phim đang chiếu"
+              description="Lịch chiếu mới sẽ sớm được cập nhật tại hệ thống rạp UTE Cinema."
+              ctaLabel="Xem cụm rạp"
+              ctaTo="/cinemas"
+            />
+          ) : nowShowingMovies.length <= 2 ? (
+            /* Adaptive Editorial Split when 1-2 movies exist so there is no empty trailing grid */
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {nowShowingMovies.map((movie) => (
+                <div
+                  key={movie.id}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-5 p-4 rounded-2xl bg-[#101014] border border-white/8 items-center"
+                >
+                  <div className="sm:col-span-5">
+                    <MovieCard movie={movie} onWatchTrailer={handleWatchTrailer} variant="compact" />
+                  </div>
+                  <div className="sm:col-span-7 space-y-3">
+                    <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+                      {movie.genres?.length > 0 && <span>{movie.genres.slice(0, 2).join(', ')}</span>}
+                    </div>
+                    <h3 className="text-lg font-semibold text-[#F5F3EF]">{movie.title}</h3>
+                    <p className="text-xs text-[#A1A1AA] line-clamp-3 leading-relaxed">
+                      {movie.description || 'Đặt vé trực tuyến và chọn ghế 3D theo thời gian thực.'}
+                    </p>
+                    <div className="pt-2 flex flex-wrap gap-2.5">
+                      <Link
+                        to={`/movies/${movie.id}`}
+                        className="px-4 py-2 rounded-lg bg-[#D71932] hover:bg-[#E52840] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                      >
+                        <Ticket className="w-3.5 h-3.5" /> Chọn suất chiếu
+                      </Link>
+                      {movie.trailerUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleWatchTrailer(movie.trailerUrl, movie.title)}
+                          className="px-4 py-2 rounded-lg bg-[#17171C] hover:bg-[#1E1E25] border border-white/10 text-xs font-medium text-[#F5F3EF] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-current" /> Trailer
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <StaggerGroup
+              className={`grid gap-5 sm:gap-6 ${
+                nowShowingMovies.length === 3
+                  ? 'grid-cols-2 sm:grid-cols-3'
+                  : nowShowingMovies.length === 4
+                  ? 'grid-cols-2 md:grid-cols-4'
+                  : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'
+              }`}
+            >
+              {nowShowingMovies.map((movie) => (
+                <StaggerItem key={movie.id}>
+                  <MovieCard movie={movie} onWatchTrailer={handleWatchTrailer} />
+                </StaggerItem>
+              ))}
+            </StaggerGroup>
+          )}
+        </section>
 
-        {/* Now Showing Movie Grid */}
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-16 text-[#A1A1AA]">
-            <Loader2 className="w-8 h-8 animate-spin text-[#E50914] mb-2" />
-            <p className="text-xs">Đang tải dữ liệu phim từ hệ thống...</p>
-          </div>
-        ) : error ? (
-          <div className="text-center py-12 text-red-400 bg-red-950/20 border border-red-900/40 rounded-xl">
-            {error}
-          </div>
-        ) : nowShowingMovies.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
-            {nowShowingMovies.map((movie) => (
-              <MovieCard
-                key={movie.id}
-                movie={movie}
-                onWatchTrailer={handleWatchTrailer}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-12 text-[#A1A1AA] bg-[#1B1B23] rounded-xl border border-[#2E2E38]">
-            Hiện chưa có phim đang chiếu trong hệ thống.
-          </div>
-        )}
+        {/* SECTION B: PHIM SẮP CHIẾU (Directly below Now Showing) */}
+        <section aria-labelledby="coming-soon-heading">
+          <CinemaReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 pb-4 border-b border-white/8">
+            <div>
+              <p className="text-[11px] font-mono-code uppercase tracking-[0.2em] text-[#A1A1AA] mb-1.5">
+                Sắp ra mắt tại rạp
+              </p>
+              <h2
+                id="coming-soon-heading"
+                className="text-2xl sm:text-3xl font-bold text-[#F5F3EF] tracking-tight"
+              >
+                Phim sắp chiếu
+              </h2>
+            </div>
+            <Link
+              to="/movies"
+              className="text-xs font-medium text-[#A1A1AA] hover:text-[#F5F3EF] inline-flex items-center gap-1 transition"
+            >
+              <span>Lịch phát hành</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </CinemaReveal>
 
-        {/* ================= SECTION 2: PHIM SẮP CHIẾU ================= */}
-        <div className="relative mt-20">
-          {/* Soft Deep Burgundy Glow Background behind Coming Soon */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-56 bg-[#590D22]/20 blur-3xl pointer-events-none rounded-full" />
-
-          <div className="relative text-center mb-8">
-            <h2 className="text-3xl sm:text-4xl font-black text-[#F8FAFC] tracking-widest uppercase font-['Bebas_Neue',sans-serif]">
-              PHIM SẮP CHIẾU
-            </h2>
-            <div className="w-20 h-1 bg-[#E50914] mx-auto mt-2 rounded-full" />
-          </div>
-
-          {!loading && (
-            comingSoonMovies.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+          {loading ? (
+            <MovieGridSkeleton count={3} />
+          ) : comingSoonMovies.length === 0 ? (
+            <CinemaEmptyState
+              title="Hiện chưa có phim sắp chiếu"
+              description="Các tựa phim mới sắp khởi chiếu sẽ được cập nhật liên tục tại đây."
+            />
+          ) : comingSoonMovies.length <= 2 ? (
+            /* Editorial Spotlight Layout when 1-2 coming soon titles exist */
+            <CinemaReveal>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {comingSoonMovies.map((movie) => (
-                  <MovieCard
+                  <div
                     key={movie.id}
-                    movie={movie}
-                    onWatchTrailer={handleWatchTrailer}
-                  />
+                    className={`${
+                      comingSoonMovies.length === 1 ? 'lg:col-span-12' : 'lg:col-span-6'
+                    } rounded-2xl bg-[#101014] border border-white/8 p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-6 items-center`}
+                  >
+                    <div className={comingSoonMovies.length === 1 ? 'sm:col-span-4 md:col-span-3' : 'sm:col-span-5'}>
+                      <MovieCard movie={movie} onWatchTrailer={handleWatchTrailer} variant="compact" />
+                    </div>
+                    <div className={comingSoonMovies.length === 1 ? 'sm:col-span-8 md:col-span-9 space-y-4' : 'sm:col-span-7 space-y-3'}>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
+                        <span className="px-2.5 py-0.5 rounded bg-[#D71932]/15 text-[#D71932] font-medium">
+                          Sắp khởi chiếu
+                        </span>
+                        {movie.releaseDate && (
+                          <span className="inline-flex items-center gap-1.5 font-mono-code text-xs">
+                            <Calendar className="w-3.5 h-3.5 text-[#71717A]" />
+                            {formatDate(movie.releaseDate)}
+                          </span>
+                        )}
+                        {movie.durationMinutes && (
+                          <span className="inline-flex items-center gap-1 font-mono-code text-xs">
+                            <Clock className="w-3.5 h-3.5 text-[#71717A]" />
+                            {movie.durationMinutes} phút
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="text-xl sm:text-2xl font-bold text-[#F5F3EF]">{movie.title}</h3>
+
+                      <p className="text-sm text-[#A1A1AA] leading-relaxed line-clamp-3 max-w-2xl">
+                        {movie.description ||
+                          'Tác phẩm điện ảnh chuẩn bị đổ bộ tại các cụm rạp UTE Cinema. Xem trước trailer và theo dõi lịch mở bán vé sớm.'}
+                      </p>
+
+                      {(movie.director || movie.genres?.length > 0) && (
+                        <div className="text-xs text-[#71717A] flex flex-wrap gap-x-5 gap-y-1">
+                          {movie.director && (
+                            <span>
+                              Đạo diễn: <strong className="text-[#F5F3EF] font-medium">{movie.director}</strong>
+                            </span>
+                          )}
+                          {movie.genres?.length > 0 && (
+                            <span>
+                              Thể loại: <strong className="text-[#F5F3EF] font-medium">{movie.genres.join(', ')}</strong>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="pt-2 flex flex-wrap items-center gap-3">
+                        <Link
+                          to={`/movies/${movie.id}`}
+                          className="px-5 py-2.5 rounded-lg bg-[#D71932] hover:bg-[#E52840] text-white text-xs font-semibold inline-flex items-center gap-2 transition"
+                        >
+                          <span>Thông tin chi tiết</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </Link>
+                        {movie.trailerUrl && (
+                          <button
+                            type="button"
+                            onClick={() => handleWatchTrailer(movie.trailerUrl, movie.title)}
+                            className="px-4 py-2.5 rounded-lg bg-[#17171C] hover:bg-[#1E1E25] border border-white/10 text-xs font-medium text-[#F5F3EF] inline-flex items-center gap-2 transition cursor-pointer"
+                          >
+                            <Play className="w-3.5 h-3.5 fill-current text-[#D71932]" />
+                            <span>Xem trailer</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 ))}
               </div>
-            ) : (
-              <div className="text-center py-12 text-[#A1A1AA] bg-[#1B1B23] rounded-xl border border-[#2E2E38]">
-                Hiện chưa có phim sắp chiếu trong hệ thống.
-              </div>
-            )
+            </CinemaReveal>
+          ) : (
+            <StaggerGroup className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5 sm:gap-6">
+              {comingSoonMovies.map((movie) => (
+                <StaggerItem key={movie.id}>
+                  <MovieCard movie={movie} onWatchTrailer={handleWatchTrailer} />
+                </StaggerItem>
+              ))}
+            </StaggerGroup>
           )}
-        </div>
+        </section>
 
-        {/* 4. Thành Viên & Ưu Đãi Đặc Biệt */}
-        <div className="mt-16 bg-[#1B1B23] rounded-2xl p-6 sm:p-8 border border-[#2E2E38] shadow-2xl">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="text-lg sm:text-xl font-black text-[#F8FAFC] flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#E50914]" /> THÀNH VIÊN & ƯU ĐÃI ĐẶC BIỆT
-            </h3>
-            <Link
-              to="/promotions"
-              className="text-xs text-[#A1A1AA] flex items-center gap-1 hover:text-[#E50914] transition"
-            >
-              Xem tất cả <ChevronRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {/* Card 1 */}
-            <div className="bg-gradient-to-r from-[#590D22]/60 to-[#121218] p-5 rounded-xl border border-[#881337]/40 hover:border-[#E50914] transition duration-300 flex flex-col justify-between">
-              <div>
-                <span className="text-[11px] font-black text-[#E50914] uppercase tracking-wider">
-                  Thứ 4 Vui Vẻ
+        {/* SECTION C: EDITORIAL CINEMA EXPERIENCE & PROMOTIONS */}
+        <CinemaReveal>
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Left: Visual Editorial Card */}
+            <div className="lg:col-span-7 relative rounded-2xl overflow-hidden border border-white/8 min-h-[300px] flex flex-col justify-end p-6 sm:p-8 bg-[#101014]">
+              <img
+                src="/images/concession-combo-banner.jpg"
+                alt="Trải nghiệm bắp nước và phòng chiếu tại UTE Cinema"
+                loading="lazy"
+                className="absolute inset-0 w-full h-full object-cover opacity-55"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/60 to-transparent" />
+              <div className="relative z-10 max-w-lg space-y-2.5">
+                <span className="text-[11px] font-mono-code uppercase tracking-[0.18em] text-[#A1A1AA]">
+                  Ưu đãi &amp; Bắp nước
                 </span>
-                <h4 className="text-base sm:text-lg font-bold text-white mt-1">
-                  Đồng Giá 50k Vé Xem Phim
-                </h4>
-                <p className="text-xs text-zinc-300 mt-2 leading-relaxed">
-                  Áp dụng cho tất cả thành viên khi đặt vé online vào ngày Thứ 4 hàng tuần trên toàn hệ thống rạp.
+                <h3 className="text-2xl sm:text-3xl font-bold text-[#F5F3EF] leading-snug">
+                  Trải nghiệm trọn vẹn từ ghế 3D đến quầy bắp nước
+                </h3>
+                <p className="text-xs sm:text-sm text-[#A1A1AA] leading-relaxed">
+                  Đặt trước combo bắp rang bơ và đồ uống khi chọn ghế để nhận ưu đãi trực tuyến cùng vé điện tử QR nhanh gọn.
                 </p>
+                <div className="pt-2">
+                  <Link
+                    to="/promotions"
+                    className="inline-flex items-center gap-2 text-xs font-semibold text-[#F5F3EF] hover:text-[#D71932] transition"
+                  >
+                    <span>Khám phá chương trình ưu đãi</span>
+                    <ArrowUpRight className="w-4 h-4" />
+                  </Link>
+                </div>
               </div>
-              <Link
-                to="/promotions"
-                className="mt-4 text-xs font-bold text-[#E50914] hover:text-rose-300 transition flex items-center gap-1"
-              >
-                Chi tiết ưu đãi <ChevronRight className="w-3.5 h-3.5" />
-              </Link>
             </div>
 
-            {/* Card 2 */}
-            <div className="bg-gradient-to-r from-[#4A1525]/60 to-[#121218] p-5 rounded-xl border border-[#881337]/40 hover:border-[#E50914] transition duration-300 flex flex-col justify-between">
-              <div>
-                <span className="text-[11px] font-black text-rose-400 uppercase tracking-wider">
-                  Combo Bắp Nước
+            {/* Right: Clean Privilege List */}
+            <div className="lg:col-span-5 rounded-2xl bg-[#101014] border border-white/8 p-6 sm:p-8 flex flex-col justify-between gap-6">
+              <div className="space-y-4">
+                <span className="text-[11px] font-mono-code uppercase tracking-[0.18em] text-[#A1A1AA]">
+                  Đặc quyền thành viên
                 </span>
-                <h4 className="text-base sm:text-lg font-bold text-white mt-1">
-                  Giảm 20% Combo Couple
-                </h4>
-                <p className="text-xs text-zinc-300 mt-2 leading-relaxed">
-                  Thêm Combo Bắp Nước Caramel giòn rụm khi thanh toán vé trực tuyến để nhận mức giá ưu đãi đặc biệt.
-                </p>
+                <div className="divide-y divide-white/8">
+                  <Link
+                    to="/promotions"
+                    className="py-3.5 flex items-center justify-between gap-4 group first:pt-0"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-[#F5F3EF] group-hover:text-[#D71932] transition">
+                        Thứ 4 Vui Vẻ — Đồng giá 50.000đ
+                      </p>
+                      <p className="text-xs text-[#71717A] mt-0.5">
+                        Áp dụng cho suất chiếu 2D vào thứ Tư hàng tuần
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#71717A] group-hover:text-[#F5F3EF] shrink-0" />
+                  </Link>
+                  <Link
+                    to="/promotions"
+                    className="py-3.5 flex items-center justify-between gap-4 group"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-[#F5F3EF] group-hover:text-[#D71932] transition">
+                        UTE Student U22 — Vé từ 45.000đ
+                      </p>
+                      <p className="text-xs text-[#71717A] mt-0.5">
+                        Ưu đãi dành riêng cho học sinh, sinh viên
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#71717A] group-hover:text-[#F5F3EF] shrink-0" />
+                  </Link>
+                  <Link
+                    to="/cinemas"
+                    className="py-3.5 flex items-center justify-between gap-4 group last:pb-0"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-[#F5F3EF] group-hover:text-[#D71932] transition">
+                        Hệ thống phòng chiếu Laser &amp; Dolby Atmos
+                      </p>
+                      <p className="text-xs text-[#71717A] mt-0.5">
+                        Xem vị trí các cụm rạp và bảng giá vé chuẩn
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#71717A] group-hover:text-[#F5F3EF] shrink-0" />
+                  </Link>
+                </div>
               </div>
-              <Link
-                to="/promotions"
-                className="mt-4 text-xs font-bold text-[#E50914] hover:text-rose-300 transition flex items-center gap-1"
-              >
-                Chi tiết ưu đãi <ChevronRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
 
-            {/* Card 3 */}
-            <div className="bg-gradient-to-r from-[#2A1020]/60 to-[#121218] p-5 rounded-xl border border-[#881337]/40 hover:border-[#E50914] transition duration-300 flex flex-col justify-between">
-              <div>
-                <span className="text-[11px] font-black text-rose-300 uppercase tracking-wider">
-                  UTE STUDENT - U22
-                </span>
-                <h4 className="text-base sm:text-lg font-bold text-white mt-1">
-                  Đồng Giá 45k Học Sinh Sinh Viên
-                </h4>
-                <p className="text-xs text-zinc-300 mt-2 leading-relaxed">
-                  Ưu đãi giá vé dành riêng cho học sinh, sinh viên và giảng viên trên toàn hệ thống rạp chiếu.
-                </p>
-              </div>
               <Link
-                to="/promotions"
-                className="mt-4 text-xs font-bold text-[#E50914] hover:text-rose-300 transition flex items-center gap-1"
+                to="/showtimes"
+                className="w-full py-3 rounded-xl bg-[#17171C] hover:bg-[#1E1E25] border border-white/10 text-center text-xs font-semibold text-[#F5F3EF] transition"
               >
-                Chi tiết ưu đãi <ChevronRight className="w-3.5 h-3.5" />
+                Xem lịch chiếu hôm nay
               </Link>
             </div>
-          </div>
-        </div>
+          </section>
+        </CinemaReveal>
       </div>
-
-      {/* On-Web Trailer Modal */}
-      <TrailerModal
-        isOpen={trailerModal.open}
-        onClose={() => setTrailerModal({ open: false, url: '', title: '' })}
-        trailerUrl={trailerModal.url}
-        movieTitle={trailerModal.title}
-      />
     </div>
   );
 }

@@ -146,6 +146,12 @@ public class AuthDtos {
         private String phone;
         private String role;
         private String status;
+        private String memberCode;
+        private String avatarAssetId;
+        private String avatarUrl;
+        private String authProvider;
+        private Boolean hasLocalPassword;
+        private LocalDateTime passwordChangedAt;
         private LocalDateTime createdAt;
     }
 }

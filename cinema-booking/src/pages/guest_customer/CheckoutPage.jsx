@@ -13,9 +13,9 @@ export default function CheckoutPage() {
   const id = Number(params.get('showtimeId'));
   if (!Number.isSafeInteger(id) || id <= 0)
     return (
-      <main className="min-h-screen p-10 text-zinc-100">
-        <p>Chưa có suất chiếu để thanh toán.</p>
-        <Link to="/" className="text-[#E50914] hover:text-rose-300 underline font-bold mt-2 inline-block">
+      <main className="min-h-screen p-10 text-[#F5F3EF] max-w-xl mx-auto text-center">
+        <p className="text-base font-medium">Chưa có suất chiếu để thanh toán.</p>
+        <Link to="/" className="text-[#D71932] hover:underline font-medium mt-3 inline-block text-sm">
           Chọn phim và ghế
         </Link>
       </main>
@@ -36,7 +36,7 @@ function CheckoutSession({ showtimeId }) {
     }
   });
   const [promotionCode, setPromotionCode] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('PAYPAL'); // Mặc định PAYPAL
+  const [paymentMethod, setPaymentMethod] = useState('PAYPAL');
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState('');
   const [error, setError] = useState('');
@@ -163,7 +163,6 @@ function CheckoutSession({ showtimeId }) {
         sessionStorage.removeItem('selected_combos');
       } catch {}
 
-      // Nếu thanh toán qua PayPal, chuyển hướng người dùng sang cổng thanh toán PayPal Sandbox
       if (paymentMethod === 'PAYPAL') {
         let approveUrl = booking.paymentUrl;
         if (!approveUrl) {
@@ -184,7 +183,6 @@ function CheckoutSession({ showtimeId }) {
         throw new Error('Chưa thể lấy liên kết thanh toán PayPal. Vui lòng kiểm tra lại kết nối hoặc tài khoản PayPal.');
       }
 
-      // Thanh toán tại quầy: chuyển ngay sang trang xác nhận thành công
       navigate(
         `/booking-success?bookingCode=${encodeURIComponent(booking.bookingCode)}`,
         { replace: true }
@@ -202,100 +200,114 @@ function CheckoutSession({ showtimeId }) {
   const show = context?.showtime;
 
   return (
-    <main className="min-h-screen text-[#F8FAFC] py-10">
-      <div className="max-w-6xl mx-auto px-4">
-        <h1 className="text-2xl font-black border-b border-[#2E2E38] pb-4 mb-4">
-          COMBO, VOUCHER & ĐẶT VÉ
-        </h1>
-        <p className="text-[#A1A1AA] text-xs mb-6">
-          Chọn thêm bắp nước, áp dụng mã giảm giá và xác nhận thanh toán trực tuyến
-        </p>
+    <main className="min-h-screen text-[#F5F3EF] py-8 pb-24">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="mb-8 pb-5 border-b border-white/8">
+          <div className="flex items-center gap-2 text-[11px] font-mono-code text-[#71717A] mb-2">
+            <span>01. Chọn ghế &amp; Bắp nước</span>
+            <span>/</span>
+            <span className="text-[#D71932] font-semibold">02. Thanh toán</span>
+            <span>/</span>
+            <span>03. Vé điện tử</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#F5F3EF] tracking-tight">
+            Xác nhận đơn &amp; Thanh toán
+          </h1>
+          <p className="text-xs sm:text-sm text-[#A1A1AA] mt-1">
+            Kiểm tra lại combo bắp nước, áp dụng mã giảm giá và chọn phương thức thanh toán
+          </p>
+        </div>
 
         {error && (
-          <p role="alert" className="text-red-400 mb-4 bg-red-950/40 border border-red-800 p-3 rounded-lg text-sm">
+          <p role="alert" className="text-red-300 mb-6 bg-red-950/60 border border-red-800/70 p-4 rounded-xl text-sm">
             {error}{' '}
-            <button onClick={() => setRetry((v) => v + 1)} className="underline ml-2 font-bold text-white cursor-pointer">
+            <button onClick={() => setRetry((v) => v + 1)} className="underline ml-2 font-semibold text-white cursor-pointer">
               Thử lại
             </button>
           </p>
         )}
 
         {!context ? (
-          <p role="status" className="text-zinc-400 py-12 text-center text-sm">Đang tải đơn đặt vé…</p>
+          <p role="status" className="text-[#A1A1AA] py-16 text-center text-sm">
+            Đang tải đơn đặt vé…
+          </p>
         ) : !validHold ? (
-          <div role="alert" className="bg-[#1B1B23] border border-[#2E2E38] p-6 rounded-2xl text-center">
-            <p className="text-zinc-300 mb-2">Không còn ghế được giữ trong phiên này.</p>
-            <Link className="text-[#E50914] underline font-bold" to={`/booking/${showtimeId}`}>
+          <div role="alert" className="bg-[#101014] border border-white/10 p-8 rounded-2xl text-center">
+            <p className="text-[#A1A1AA] mb-3 text-sm">Không còn ghế được giữ trong phiên này.</p>
+            <Link className="text-[#D71932] underline font-semibold text-sm" to={`/booking/${showtimeId}`}>
               Quay lại chọn ghế
             </Link>
           </div>
         ) : (
-          <div className="grid lg:grid-cols-3 gap-8">
+          <div className="grid lg:grid-cols-3 gap-8 items-start">
             <div className="lg:col-span-2 space-y-6">
-              {/* Combo Section */}
-              <section className="bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-6 shadow-xl">
-                <h2 className="font-black text-[#F8FAFC] mb-4 text-base flex items-center gap-2">
-                  <span className="w-2 h-4 bg-[#E50914] rounded-sm inline-block" />
-                  COMBO BẮP NƯỚC
+              {/* Combos */}
+              <section className="bg-[#101014] border border-white/10 rounded-2xl p-6">
+                <h2 className="font-semibold text-[#F5F3EF] mb-4 text-base">
+                  Combo bắp nước
                 </h2>
-                {!combos.length && <p className="text-zinc-400 text-xs">Chưa có combo khả dụng.</p>}
-                {combos.map((combo) => (
-                  <div
-                    key={combo.id}
-                    className="bg-[#121218] border border-[#2E2E38] rounded-xl p-4 mb-3 flex justify-between items-center gap-4"
-                  >
-                    <div>
-                      {safeUrl(combo.imageUrl) && (
+                {!combos.length && <p className="text-[#71717A] text-xs">Chưa có combo khả dụng.</p>}
+                <div className="space-y-3">
+                  {combos.map((combo) => (
+                    <div
+                      key={combo.id}
+                      className="bg-[#17171C] border border-white/8 rounded-xl p-4 flex justify-between items-center gap-4"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
                         <img
-                          src={safeUrl(combo.imageUrl)}
+                          src={safeUrl(combo.imageUrl) || '/images/concession-combo-banner.jpg'}
                           alt={combo.name}
-                          className="w-20 h-20 object-cover rounded-lg mb-2 border border-[#2E2E38]"
+                          className="w-16 h-16 object-cover rounded-lg border border-white/10 shrink-0"
                         />
-                      )}
-                      <h3 className="font-bold text-sm text-white">{combo.name}</h3>
-                      <p className="text-xs text-[#A1A1AA] mt-0.5">{combo.description}</p>
-                      <p className="text-[#E50914] font-black text-sm mt-1.5">
-                        {formatCurrency(combo.price)}
-                      </p>
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-sm text-[#F5F3EF]">{combo.name}</h3>
+                          <p className="text-xs text-[#71717A] mt-0.5 line-clamp-1">{combo.description}</p>
+                          <p className="text-[#F5F3EF] font-mono-code font-semibold text-sm mt-1">
+                            {formatCurrency(combo.price)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2 items-center bg-[#101014] p-1 rounded-lg border border-white/8 shrink-0">
+                        <button
+                          type="button"
+                          disabled={submitting || !(quantities[combo.id] > 0)}
+                          aria-label={`Giảm ${combo.name}`}
+                          onClick={() =>
+                            setQuantities((q) => ({
+                              ...q,
+                              [combo.id]: Math.max(0, (q[combo.id] || 0) - 1),
+                            }))
+                          }
+                          className="bg-[#17171C] hover:bg-white/10 rounded w-7 h-7 flex items-center justify-center font-semibold text-[#F5F3EF] disabled:opacity-30 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="w-5 text-center font-mono-code font-semibold text-[#F5F3EF] text-xs">
+                          {quantities[combo.id] || 0}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={submitting || quantities[combo.id] >= 99}
+                          aria-label={`Thêm ${combo.name}`}
+                          onClick={() =>
+                            setQuantities((q) => ({
+                              ...q,
+                              [combo.id]: (q[combo.id] || 0) + 1,
+                            }))
+                          }
+                          className="bg-[#D71932] hover:bg-[#E52840] rounded w-7 h-7 flex items-center justify-center font-semibold text-white disabled:opacity-30 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex gap-2.5 items-center bg-[#1B1B23] p-1.5 rounded-lg border border-[#2E2E38]">
-                      <button
-                        disabled={submitting || !(quantities[combo.id] > 0)}
-                        aria-label={`Giảm ${combo.name}`}
-                        onClick={() =>
-                          setQuantities((q) => ({
-                            ...q,
-                            [combo.id]: Math.max(0, (q[combo.id] || 0) - 1),
-                          }))
-                        }
-                        className="bg-[#121218] hover:bg-[#252530] border border-[#2E2E38] rounded w-7 h-7 flex items-center justify-center font-bold text-white disabled:opacity-30 cursor-pointer"
-                      >
-                        −
-                      </button>
-                      <span className="w-5 text-center font-bold text-white text-xs">
-                        {quantities[combo.id] || 0}
-                      </span>
-                      <button
-                        disabled={submitting || quantities[combo.id] >= 99}
-                        aria-label={`Thêm ${combo.name}`}
-                        onClick={() =>
-                          setQuantities((q) => ({
-                            ...q,
-                            [combo.id]: (q[combo.id] || 0) + 1,
-                          }))
-                        }
-                        className="bg-[#881337] hover:bg-[#590D22] rounded w-7 h-7 flex items-center justify-center font-bold text-white disabled:opacity-30 cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </section>
 
-              {/* Voucher Section */}
-              <section className="bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-6 shadow-xl">
-                <label className="font-bold block mb-3 text-sm text-white" htmlFor="promotion">
+              {/* Voucher */}
+              <section className="bg-[#101014] border border-white/10 rounded-2xl p-6">
+                <label className="font-semibold block mb-3 text-sm text-[#F5F3EF]" htmlFor="promotion">
                   MÃ GIẢM GIÁ / VOUCHER
                 </label>
                 <input
@@ -307,32 +319,32 @@ function CheckoutSession({ showtimeId }) {
                     setQuoteError('');
                   }}
                   placeholder="Nhập mã ưu đãi (ví dụ: GIAM30K)"
-                  className="bg-[#121218] border border-[#2E2E38] focus:border-[#E50914] rounded-xl p-3 w-full uppercase text-sm text-white outline-none font-bold"
+                  className="bg-[#17171C] border border-white/12 focus:border-[#D71932] rounded-xl p-3 w-full uppercase text-sm text-[#F5F3EF] outline-none font-mono-code font-semibold"
                 />
-                <p className="text-xs text-[#A1A1AA] mt-2">Mã và tổng tiền được máy chủ kiểm tra tự động.</p>
+                <p className="text-xs text-[#71717A] mt-2">
+                  Mã ưu đãi và tổng tiền được máy chủ kiểm tra tự động.
+                </p>
                 {quoteError && (
-                  <p role="alert" className="text-red-400 mt-3 text-xs bg-red-950/40 p-2.5 rounded-lg border border-red-800">
+                  <p role="alert" className="text-red-300 mt-3 text-xs bg-red-950/50 p-3 rounded-lg border border-red-800/70">
                     {quoteError}{' '}
-                    <button className="underline ml-2 font-bold text-white cursor-pointer" onClick={() => setRetry((v) => v + 1)}>
+                    <button className="underline ml-2 font-semibold text-white cursor-pointer" onClick={() => setRetry((v) => v + 1)}>
                       Thử lại
                     </button>
                   </p>
                 )}
               </section>
 
-              {/* Payment Method Selection */}
-              <section className="bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-6 shadow-xl">
-                <h2 className="font-black text-[#F8FAFC] mb-4 text-base flex items-center gap-2">
-                  <span className="w-2 h-4 bg-[#E50914] rounded-sm inline-block" />
-                  PHƯƠNG THỨC THANH TOÁN
+              {/* Payment Method */}
+              <section className="bg-[#101014] border border-white/10 rounded-2xl p-6">
+                <h2 className="font-semibold text-[#F5F3EF] mb-4 text-base">
+                  Phương thức thanh toán
                 </h2>
                 <div className="space-y-3">
-                  {/* Option 1: PayPal */}
                   <label
                     className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition ${
                       paymentMethod === 'PAYPAL'
-                        ? 'bg-[#121218] border-[#E50914] shadow-md shadow-red-950/30'
-                        : 'bg-[#121218]/60 border-[#2E2E38] hover:border-zinc-700'
+                        ? 'bg-[#17171C] border-[#D71932]'
+                        : 'bg-[#17171C]/50 border-white/8 hover:border-white/20'
                     }`}
                   >
                     <input
@@ -341,31 +353,34 @@ function CheckoutSession({ showtimeId }) {
                       value="PAYPAL"
                       checked={paymentMethod === 'PAYPAL'}
                       onChange={() => setPaymentMethod('PAYPAL')}
-                      className="mt-1 accent-[#E50914]"
+                      className="mt-1 accent-[#D71932]"
                     />
                     <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <CreditCard className="w-5 h-5 text-sky-400" />
-                        <span className="font-bold text-sm text-white">Thanh toán trực tuyến PayPal (Dev/Sandbox)</span>
-                        <span className="text-[10px] bg-sky-950 text-sky-300 border border-sky-800 px-2 py-0.5 rounded font-bold">Khuyên dùng</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CreditCard className="w-4 h-4 text-sky-400" />
+                        <span className="font-semibold text-sm text-[#F5F3EF]">
+                          Thanh toán trực tuyến PayPal
+                        </span>
+                        <span className="text-[10px] bg-sky-950 text-sky-300 border border-sky-800 px-2 py-0.5 rounded">
+                          Sandbox
+                        </span>
                       </div>
                       <p className="text-xs text-[#A1A1AA] mt-1.5 leading-relaxed">
-                        Hỗ trợ tài khoản cá nhân PayPal Sandbox, thẻ thanh toán quốc tế Visa, Mastercard, American Express.
+                        Hỗ trợ tài khoản PayPal Sandbox, thẻ Visa, Mastercard, American Express.
                       </p>
                       {currentQuote && (
-                        <p className="text-xs text-amber-400 font-medium mt-2 bg-amber-950/30 border border-amber-900/60 p-2 rounded-lg">
-                          Tỷ giá quy đổi ước tính (1 USD ≈ 25.400 VND): <strong className="text-white">${estimatedUsd} USD</strong>
+                        <p className="text-xs text-[#A1A1AA] mt-2 font-mono-code">
+                          Quy đổi ước tính (1 USD ≈ 25.400 VND): <strong className="text-[#F5F3EF]">${estimatedUsd} USD</strong>
                         </p>
                       )}
                     </div>
                   </label>
 
-                  {/* Option 2: Pay at Counter */}
                   <label
                     className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition ${
                       paymentMethod === 'PAY_AT_COUNTER'
-                        ? 'bg-[#121218] border-[#E50914] shadow-md shadow-red-950/30'
-                        : 'bg-[#121218]/60 border-[#2E2E38] hover:border-zinc-700'
+                        ? 'bg-[#17171C] border-[#D71932]'
+                        : 'bg-[#17171C]/50 border-white/8 hover:border-white/20'
                     }`}
                   >
                     <input
@@ -374,77 +389,88 @@ function CheckoutSession({ showtimeId }) {
                       value="PAY_AT_COUNTER"
                       checked={paymentMethod === 'PAY_AT_COUNTER'}
                       onChange={() => setPaymentMethod('PAY_AT_COUNTER')}
-                      className="mt-1 accent-[#E50914]"
+                      className="mt-1 accent-[#D71932]"
                     />
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <Store className="w-5 h-5 text-amber-400" />
-                        <span className="font-bold text-sm text-white">Thanh toán tại quầy rạp (Pay at counter)</span>
+                        <Store className="w-4 h-4 text-amber-400" />
+                        <span className="font-semibold text-sm text-[#F5F3EF]">
+                          Thanh toán tại quầy rạp
+                        </span>
                       </div>
                       <p className="text-xs text-[#A1A1AA] mt-1.5 leading-relaxed">
-                        Đặt giữ chỗ trực tuyến trước và thanh toán tiền mặt hoặc thẻ tại quầy vé rạp UTE Cinema trước giờ chiếu.
+                        Giữ chỗ trực tuyến và thanh toán tiền mặt hoặc thẻ tại quầy vé UTE Cinema trước giờ chiếu.
                       </p>
                     </div>
                   </label>
                 </div>
                 <div className="mt-4 flex items-center gap-2 text-xs text-[#71717A]">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Bảo mật giao dịch tiêu chuẩn quốc tế SSL/TLS 256-bit</span>
+                  <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                  <span>Bảo mật giao dịch SSL/TLS 256-bit</span>
                 </div>
               </section>
             </div>
 
             {/* Sidebar Summary */}
-            <aside className="bg-[#1B1B23] border border-[#2E2E38] rounded-2xl p-6 h-fit sticky top-24 shadow-2xl">
-              <h2 className="font-black mb-4 text-base text-white border-b border-[#2E2E38] pb-3">
-                CHI TIẾT ĐẶT VÉ
+            <aside className="bg-[#101014] border border-white/10 rounded-2xl p-6 h-fit sticky top-24">
+              <h2 className="font-semibold mb-4 text-sm text-[#F5F3EF] border-b border-white/8 pb-3">
+                Chi tiết đặt vé
               </h2>
-              <p className="text-[#E50914] font-bold text-xs mb-4">
-                Thời gian giữ ghế: <span className="font-mono text-sm">{formattedTime}</span>
+              <p className="text-[#D71932] font-medium text-xs mb-4">
+                Thời gian giữ ghế: <span className="font-mono-code font-bold text-sm">{formattedTime}</span>
               </p>
-              <h3 className="font-black text-white text-base leading-snug">{show.movieTitle}</h3>
-              <p className="text-xs text-[#A1A1AA] my-1.5">
+              <h3 className="font-semibold text-[#F5F3EF] text-base leading-snug">{show.movieTitle}</h3>
+              <p className="text-xs text-[#A1A1AA] my-1">
                 {show.cinemaName} · {show.hallName}
               </p>
-              <p className="text-xs text-rose-400 font-medium">{formatDateTime(show.startTime)}</p>
-              <p className="my-4 text-xs text-zinc-300">
-                Ghế: <strong className="text-white">{context.seats.filter((s) => seatIds.includes(s.id)).map((s) => s.seatNumber).join(', ')}</strong>
+              <p className="text-xs text-[#F5F3EF] font-mono-code">{formatDateTime(show.startTime)}</p>
+              <p className="my-4 text-xs text-[#A1A1AA]">
+                Ghế:{' '}
+                <strong className="text-[#F5F3EF] font-mono-code">
+                  {context.seats
+                    .filter((s) => seatIds.includes(s.id))
+                    .map((s) => s.seatNumber)
+                    .join(', ')}
+                </strong>
               </p>
 
               {currentQuote ? (
-                <div className="border-y border-[#2E2E38] py-4 space-y-2 text-xs">
+                <div className="border-y border-white/8 py-4 space-y-2 text-xs">
                   {[
                     ['Tiền vé', currentQuote.seatAmount],
                     ['Combo', currentQuote.comboAmount],
                     ['Giảm giá', currentQuote.discountAmount],
                   ].map(([label, value]) => (
-                    <p key={label} className="flex justify-between text-zinc-300">
+                    <p key={label} className="flex justify-between text-[#A1A1AA]">
                       <span>{label}</span>
-                      <span className="font-bold text-white">{formatCurrency(value)}</span>
+                      <span className="font-mono-code text-[#F5F3EF]">{formatCurrency(value)}</span>
                     </p>
                   ))}
-                  <div className="pt-2 border-t border-[#2E2E38]">
-                    <p className="text-lg font-black text-[#E50914] flex justify-between">
+                  <div className="pt-2 border-t border-white/8">
+                    <p className="text-lg font-bold text-[#F5F3EF] flex justify-between items-baseline">
                       <span>Tổng tiền</span>
-                      <span>{formatCurrency(currentQuote.finalAmount)}</span>
+                      <span className="font-mono-code text-[#D71932]">
+                        {formatCurrency(currentQuote.finalAmount)}
+                      </span>
                     </p>
                     {paymentMethod === 'PAYPAL' && (
-                      <p className="text-right text-xs text-zinc-400 mt-1">
-                        ≈ <strong className="text-sky-400 font-bold">${estimatedUsd} USD</strong>
+                      <p className="text-right text-xs text-[#71717A] mt-1 font-mono-code">
+                        ≈ ${estimatedUsd} USD
                       </p>
                     )}
                   </div>
                 </div>
               ) : (
-                <p role="status" className="text-zinc-400 my-4 text-xs">
+                <p role="status" className="text-[#71717A] my-4 text-xs">
                   {quoteError ? 'Chưa có báo giá hợp lệ.' : 'Đang xác nhận giá với máy chủ…'}
                 </p>
               )}
 
               <button
+                type="button"
                 disabled={!currentQuote || submitting || !online || !validHold}
                 onClick={submit}
-                className="bg-[#E50914] hover:bg-[#C24132] disabled:bg-[#1C1C24] disabled:text-zinc-600 text-white font-black rounded-xl w-full py-3.5 mt-6 shadow-lg shadow-red-900/40 text-xs uppercase tracking-wider transition transform active:scale-95 disabled:opacity-40 cursor-pointer"
+                className="bg-[#D71932] hover:bg-[#E52840] disabled:bg-[#17171C] disabled:text-[#71717A] text-white font-semibold rounded-xl w-full py-3.5 mt-6 text-xs uppercase tracking-wider transition active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
               >
                 {submitting
                   ? 'ĐANG XỬ LÝ…'
@@ -454,7 +480,7 @@ function CheckoutSession({ showtimeId }) {
               </button>
               <Link
                 to={`/booking/${showtimeId}`}
-                className="block text-center text-xs text-[#A1A1AA] hover:text-white mt-4 transition"
+                className="block text-center text-xs text-[#71717A] hover:text-[#F5F3EF] mt-4 transition"
               >
                 Quay lại chọn ghế
               </Link>

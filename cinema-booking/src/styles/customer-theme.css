@@ -1,0 +1,144 @@
+/* UTE Cinema Customer Design System — Scoped strictly to .ute-customer-scope */
+
+.ute-customer-scope {
+  /* Color Tokens */
+  --ute-bg: #17181b;
+  --ute-bg-secondary: #202126;
+  --ute-surface: #292a30;
+  --ute-surface-elevated: #34353c;
+  --ute-brand: #d71932;
+  --ute-brand-hover: #e52840;
+  --ute-brand-muted: rgba(215, 25, 50, 0.14);
+  --ute-text: #f5f3ef;
+  --ute-text-secondary: #c0b9b0;
+  --ute-text-muted: #aaa49d;
+  --ute-border: rgba(245, 243, 239, 0.14);
+  --ute-border-strong: rgba(245, 243, 239, 0.16);
+
+  /* Typography */
+  --ute-font-sans: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ute-font-editorial: 'Playfair Display', Georgia, serif;
+  --ute-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Motion Tokens */
+  --ute-ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
+  --ute-duration-fast: 180ms;
+  --ute-duration-base: 320ms;
+  --ute-duration-slow: 600ms;
+
+  background-color: var(--ute-bg);
+  color: var(--ute-text);
+  font-family: var(--ute-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+.ute-customer-scope .font-editorial {
+  font-family: var(--ute-font-editorial);
+}
+
+.ute-customer-scope .font-mono-code {
+  font-family: var(--ute-font-mono);
+}
+
+/* Subtle Projector Ambient Lighting */
+.ute-projector-ambient {
+  background-image:
+    radial-gradient(ellipse 65% 40% at 50% 0%, rgba(214, 163, 93, 0.10), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 12% 20%, rgba(142, 30, 50, 0.10), transparent 65%);
+}
+
+/* Subtle 35mm Film Grain Texture */
+.ute-film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  opacity: 0.025;
+}
+
+/* Slow Ken Burns for Hero Backdrop */
+@keyframes uteKenBurns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.07) translate3d(-0.8%, -0.5%, 0);
+  }
+}
+
+.ute-ken-burns {
+  animation: uteKenBurns 22s ease-out infinite alternate;
+  will-change: transform;
+}
+
+/* Ticket Perforation Cutouts */
+.ute-ticket-divider {
+  position: relative;
+  border-top: 1px dashed rgba(245, 243, 239, 0.16);
+}
+
+.ute-ticket-divider::before,
+.ute-ticket-divider::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: var(--ute-bg);
+  border: 1px solid rgba(245, 243, 239, 0.08);
+}
+
+.ute-ticket-divider::before {
+  left: -11px;
+}
+
+.ute-ticket-divider::after {
+  right: -11px;
+}
+
+/* Editorial Horizontal Scrollbar Hide */
+.ute-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.ute-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Scoped Custom Scrollbar */
+.ute-customer-scope ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ute-customer-scope ::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+.ute-customer-scope ::-webkit-scrollbar-thumb {
+  background: #27272f;
+  border-radius: 999px;
+}
+
+.ute-customer-scope ::-webkit-scrollbar-thumb:hover {
+  background: #3f3f4a;
+}
+
+/* Accessibility: Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .ute-ken-burns {
+    animation: none !important;
+  }
+}
+
+/* Force single custom chevron on select controls */
+.ute-customer-scope select.ute-select-clean {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+}
+
+.ute-customer-scope select.ute-select-clean::-ms-expand {
+  display: none;
+}

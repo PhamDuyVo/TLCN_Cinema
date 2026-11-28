@@ -27,29 +27,58 @@ public class JwtTokenProvider {
     }
 
     public String generateAccessToken(String email, String role) {
+        return generateAccessToken(email, role, 1, null);
+    }
+
+    public String generateAccessToken(String email, String role, Integer tokenVersion, String sessionId) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
 
-        return Jwts.builder()
+        JwtBuilder builder = Jwts.builder()
                 .subject(email)
                 .claim("role", role)
+                .claim("tv", tokenVersion != null ? tokenVersion : 1)
                 .issuedAt(now)
                 .expiration(expiryDate)
-                .signWith(getSigningKey())
-                .compact();
+                .signWith(getSigningKey());
+        if (sessionId != null && !sessionId.isBlank()) {
+            builder.claim("sid", sessionId);
+        }
+        return builder.compact();
     }
 
     public String generateRefreshToken(String email) {
+        return generateRefreshToken(email, 1, null);
+    }
+
+    public String generateRefreshToken(String email, Integer tokenVersion, String sessionId) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtRefreshExpirationMs);
 
-        return Jwts.builder()
+        JwtBuilder builder = Jwts.builder()
                 .subject(email)
                 .claim("type", "REFRESH")
+                .claim("tv", tokenVersion != null ? tokenVersion : 1)
                 .issuedAt(now)
                 .expiration(expiryDate)
-                .signWith(getSigningKey())
-                .compact();
+                .signWith(getSigningKey());
+        if (sessionId != null && !sessionId.isBlank()) {
+            builder.claim("sid", sessionId);
+        }
+        return builder.compact();
+    }
+
+    public Integer getTokenVersionFromToken(String token) {
+        Object tv = claims(token).get("tv");
+        if (tv instanceof Number num) {
+            return num.intValue();
+        }
+        return null;
+    }
+
+    public String getSessionIdFromToken(String token) {
+        Object sid = claims(token).get("sid");
+        return sid instanceof String s ? s : null;
     }
 
     public String getEmailFromToken(String token) {

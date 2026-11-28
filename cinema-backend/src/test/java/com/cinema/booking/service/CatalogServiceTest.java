@@ -18,9 +18,11 @@ class CatalogServiceTest {
 
     private final GenreRepository genres = mock(GenreRepository.class);
     private final CinemaRepository cinemas = mock(CinemaRepository.class);
+    private final CinemaImageRepository cinemaImages = mock(CinemaImageRepository.class);
     private final HallRepository halls = mock(HallRepository.class);
     private final ShowtimeRepository showtimes = mock(ShowtimeRepository.class);
-    private final CatalogService service = new CatalogService(genres, cinemas, halls, showtimes);
+    private final MediaAssetService mediaAssets = mock(MediaAssetService.class);
+    private final CatalogService service = new CatalogService(genres, cinemas, cinemaImages, halls, showtimes, mediaAssets);
 
     private final LocalDate tomorrow = LocalDate.now().plusDays(1);
 

@@ -27,6 +27,12 @@ public class AuthService {
     private final EmailService emailService;
     private final com.cinema.booking.security.GoogleTokenVerifier googleTokenVerifier;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MediaAssetService mediaAssetService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.cinema.booking.repository.UserSessionRepository userSessionRepository;
+
     private String generateOtp() {
         SecureRandom random = new SecureRandom();
         int num = 100000 + random.nextInt(900000);
@@ -121,11 +127,15 @@ public class AuthService {
 
         User user = userRepository.findByEmail(verifiedEmail).orElseGet(() -> {
             User newUser = User.builder()
-                    .fullName("Người dùng Google")
+                    .fullName(request.getName() != null && !request.getName().isBlank() ? request.getName() : "Người dùng Google")
                     .email(verifiedEmail)
                     .passwordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()))
                     .role(User.UserRole.CUSTOMER)
                     .status(User.UserStatus.ACTIVE)
+                    .authProvider("GOOGLE")
+                    .hasLocalPassword(false)
+                    .avatarUrl(request.getPicture())
+                    .tokenVersion(1)
                     .build();
             return userRepository.save(newUser);
         });
@@ -149,7 +159,24 @@ public class AuthService {
         if (user.getStatus() != User.UserStatus.ACTIVE) {
             throw new org.springframework.security.authentication.BadCredentialsException("Account unavailable");
         }
-        String newAccessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getRole().name());
+        Integer tv = tokenProvider.getTokenVersionFromToken(refreshToken);
+        int currentTv = user.getTokenVersion() != null ? user.getTokenVersion() : 1;
+        if (tv != null && !tv.equals(currentTv)) {
+            throw new org.springframework.security.authentication.BadCredentialsException("Phiên đăng nhập đã bị thu hồi.");
+        }
+        String sid = tokenProvider.getSessionIdFromToken(refreshToken);
+        if (sid != null && userSessionRepository != null) {
+            var sessionOpt = userSessionRepository.findByIdAndUserId(sid, user.getId());
+            if (sessionOpt.isPresent()) {
+                var session = sessionOpt.get();
+                if (session.getRevokedAt() != null) {
+                    throw new org.springframework.security.authentication.BadCredentialsException("Phiên đăng nhập đã bị thu hồi.");
+                }
+                session.setLastSeenAt(LocalDateTime.now());
+                userSessionRepository.save(session);
+            }
+        }
+        String newAccessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getRole().name(), currentTv, sid);
         return AuthResponse.builder()
                 .accessToken(newAccessToken)
                 .refreshToken(refreshToken)
@@ -187,10 +214,14 @@ public class AuthService {
                 .orElseThrow(() -> new IllegalArgumentException("Người dùng không tồn tại."));
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setHasLocalPassword(true);
+        user.setPasswordChangedAt(LocalDateTime.now());
+        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 1) + 1);
         userRepository.save(user);
 
         pr.setIsUsed(true);
         passwordResetRepository.save(pr);
+        emailService.sendSecurityAlertEmail(user.getEmail(), user.getFullName(), "Đặt lại mật khẩu bằng mã OTP khôi phục");
     }
 
     public UserDto getMe(String email) {
@@ -226,8 +257,14 @@ public class AuthService {
     }
 
     private AuthResponse generateAuthResponse(User user) {
-        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getRole().name());
-        String refreshToken = tokenProvider.generateRefreshToken(user.getEmail());
+        int tv = user.getTokenVersion() != null ? user.getTokenVersion() : 1;
+        String sessionId = createSessionIfSupported(user);
+        String accessToken = (sessionId == null && tv == 1)
+                ? tokenProvider.generateAccessToken(user.getEmail(), user.getRole().name())
+                : tokenProvider.generateAccessToken(user.getEmail(), user.getRole().name(), tv, sessionId);
+        String refreshToken = (sessionId == null && tv == 1)
+                ? tokenProvider.generateRefreshToken(user.getEmail())
+                : tokenProvider.generateRefreshToken(user.getEmail(), tv, sessionId);
 
         return AuthResponse.builder()
                 .accessToken(accessToken)
@@ -236,7 +273,71 @@ public class AuthService {
                 .build();
     }
 
-    private UserDto mapToUserDto(User user) {
+    private String createSessionIfSupported(User user) {
+        if (userSessionRepository == null || user.getId() == null) {
+            return null;
+        }
+        try {
+            String userAgent = "Trình duyệt Web";
+            String ip = "Không xác định";
+            var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra) {
+                var req = sra.getRequest();
+                String ua = req.getHeader("User-Agent");
+                if (ua != null && !ua.isBlank()) {
+                    userAgent = ua.length() > 290 ? ua.substring(0, 290) : ua;
+                }
+                String forwarded = req.getHeader("X-Forwarded-For");
+                String rawIp = (forwarded != null && !forwarded.isBlank()) ? forwarded.split(",")[0].trim() : req.getRemoteAddr();
+                if (rawIp != null && !rawIp.isBlank()) {
+                    ip = rawIp.length() > 60 ? rawIp.substring(0, 60) : rawIp;
+                }
+            }
+            String sid = java.util.UUID.randomUUID().toString();
+            com.cinema.booking.entity.UserSession session = com.cinema.booking.entity.UserSession.builder()
+                    .id(sid)
+                    .userId(user.getId())
+                    .deviceLabel(parseDeviceLabel(userAgent))
+                    .ipAddress(ip)
+                    .userAgent(userAgent)
+                    .lastSeenAt(LocalDateTime.now())
+                    .expiresAt(LocalDateTime.now().plusDays(7))
+                    .build();
+            userSessionRepository.save(session);
+            return sid;
+        } catch (Exception e) {
+            log.debug("Could not persist user session: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String parseDeviceLabel(String ua) {
+        if (ua == null || ua.isBlank()) return "Thiết bị không xác định";
+        String browser = ua.contains("Edg") ? "Edge"
+                : ua.contains("Chrome") ? "Chrome"
+                : ua.contains("Firefox") ? "Firefox"
+                : ua.contains("Safari") ? "Safari"
+                : "Trình duyệt";
+        String os = ua.contains("Windows") ? "Windows"
+                : ua.contains("iPhone") || ua.contains("iPad") ? "iOS"
+                : ua.contains("Android") ? "Android"
+                : ua.contains("Mac OS") ? "macOS"
+                : ua.contains("Linux") ? "Linux"
+                : "Desktop";
+        return browser + " • " + os;
+    }
+
+    public UserDto mapToUserDto(User user) {
+        String memberCode = user.getMemberCode();
+        if ((memberCode == null || memberCode.isBlank()) && user.getId() != null) {
+            memberCode = String.format("UTE-CIN-%06d", user.getId() + 100000L);
+        }
+        String resolvedAvatar = mediaAssetService != null
+                ? mediaAssetService.resolveMediaUrl(user.getAvatarAssetId(), user.getAvatarUrl())
+                : user.getAvatarUrl();
+        boolean hasLocalPw = user.getHasLocalPassword() != null
+                ? user.getHasLocalPassword()
+                : !"GOOGLE".equalsIgnoreCase(user.getAuthProvider());
         return UserDto.builder()
                 .id(user.getId())
                 .fullName(user.getFullName())
@@ -244,6 +345,12 @@ public class AuthService {
                 .phone(user.getPhone())
                 .role(user.getRole().name())
                 .status(user.getStatus().name())
+                .memberCode(memberCode)
+                .avatarAssetId(user.getAvatarAssetId())
+                .avatarUrl(resolvedAvatar)
+                .authProvider(user.getAuthProvider() != null ? user.getAuthProvider() : "LOCAL")
+                .hasLocalPassword(hasLocalPw)
+                .passwordChangedAt(user.getPasswordChangedAt())
                 .createdAt(user.getCreatedAt())
                 .build();
     }
