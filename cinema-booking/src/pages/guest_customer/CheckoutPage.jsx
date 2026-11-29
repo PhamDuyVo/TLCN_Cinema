@@ -4,9 +4,16 @@ import bookingApi from '../../api/bookingApi';
 import paymentApi from '../../api/paymentApi';
 import showtimeApi from '../../api/showtimeApi';
 import useCountdown from '../../hooks/useCountdown';
-import { comboItems, dataOf, errorMessage, timedHold, safeUrl } from '../../utils/booking';
+import {
+  comboItems,
+  dataOf,
+  errorMessage,
+  evaluatePromotion,
+  timedHold,
+  safeUrl,
+} from '../../utils/booking';
 import { formatCurrency, formatDateTime } from '../../utils/format';
-import { CreditCard, Store, ShieldCheck } from 'lucide-react';
+import { CreditCard, Store, ShieldCheck, Tag, Check } from 'lucide-react';
 
 export default function CheckoutPage() {
   const [params] = useSearchParams();
@@ -27,6 +34,7 @@ function CheckoutSession({ showtimeId }) {
   const navigate = useNavigate();
   const [context, setContext] = useState(null);
   const [combos, setCombos] = useState([]);
+  const [promotions, setPromotions] = useState([]);
   const [quantities, setQuantities] = useState(() => {
     try {
       const saved = sessionStorage.getItem('selected_combos');
@@ -44,6 +52,9 @@ function CheckoutSession({ showtimeId }) {
   const [submitting, setSubmitting] = useState(false);
   const [retry, setRetry] = useState(0);
   const submittingRef = useRef(false);
+  const bookingCompletedRef = useRef(false);
+  const cancelledHoldRef = useRef(false);
+  const validHoldRef = useRef(false);
   const { formattedTime, isExpired } = useCountdown(
     context?.hold.expiresAt,
     context?.hold.clockOffset
@@ -56,14 +67,18 @@ function CheckoutSession({ showtimeId }) {
       if (running || submittingRef.current) return;
       running = true;
       try {
-        const [map, hold, products] = await Promise.all([
+        const [map, hold, products, promoList] = await Promise.all([
           showtimeApi.getShowtimeSeats(showtimeId).then(dataOf),
           showtimeApi.getHold(showtimeId).then(dataOf),
           bookingApi.getCombos().then(dataOf),
+          bookingApi.getPromotions
+            ? bookingApi.getPromotions().then(dataOf).catch(() => [])
+            : Promise.resolve([]),
         ]);
         if (active) {
           setContext({ ...map, hold: timedHold(hold) });
           setCombos(products);
+          if (Array.isArray(promoList)) setPromotions(promoList);
           setOnline(true);
           setError('');
         }
@@ -91,6 +106,39 @@ function CheckoutSession({ showtimeId }) {
 
   const seatIds = context?.hold.seatIds || [];
   const validHold = context?.hold.status === 'ACTIVE' && !isExpired && seatIds.length > 0;
+
+  useEffect(() => {
+    validHoldRef.current = validHold;
+  }, [validHold]);
+
+  const releaseHoldOnLeave = async () => {
+    if (cancelledHoldRef.current || bookingCompletedRef.current || !validHoldRef.current) return;
+    cancelledHoldRef.current = true;
+    const cancelFn = showtimeApi.cancelHold || showtimeApi.deleteHold;
+    if (typeof cancelFn === 'function') {
+      try {
+        await cancelFn(showtimeId);
+      } catch {
+        // best-effort release when leaving checkout
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (cancelledHoldRef.current || bookingCompletedRef.current || !validHoldRef.current) return;
+      cancelledHoldRef.current = true;
+      const cancelFn = showtimeApi.cancelHold || showtimeApi.deleteHold;
+      if (typeof cancelFn === 'function') {
+        Promise.resolve(cancelFn(showtimeId)).catch(() => {});
+      }
+    };
+  }, [showtimeId]);
+
+  const handleBackToSeatSelection = async () => {
+    await releaseHoldOnLeave();
+    navigate(`/booking/${showtimeId}`);
+  };
   const payloadKey = JSON.stringify({
     showtimeId,
     seatIds,
@@ -163,6 +211,8 @@ function CheckoutSession({ showtimeId }) {
         sessionStorage.removeItem('selected_combos');
       } catch {}
 
+      bookingCompletedRef.current = true;
+
       if (paymentMethod === 'PAYPAL') {
         let approveUrl = booking.paymentUrl;
         if (!approveUrl) {
@@ -198,6 +248,23 @@ function CheckoutSession({ showtimeId }) {
   }
 
   const show = context?.showtime;
+  const seatSubtotal = (context?.seats || [])
+    .filter((s) => seatIds.includes(s.id))
+    .reduce((sum, s) => sum + (Number(s.finalPrice) || 0), 0);
+  const comboSubtotal = combos.reduce(
+    (sum, c) => sum + (Number(c.price) || 0) * (quantities[c.id] || 0),
+    0
+  );
+  const currentOrderAmount =
+    currentQuote?.totalAmount != null
+      ? Number(currentQuote.totalAmount)
+      : seatSubtotal + comboSubtotal;
+  const evaluatedPromotions = promotions
+    .map((promo) => ({
+      promo,
+      evalResult: evaluatePromotion(promo, currentOrderAmount),
+    }))
+    .sort((a, b) => Number(b.evalResult.eligible) - Number(a.evalResult.eligible));
 
   return (
     <main className="min-h-screen text-[#F5F3EF] py-8 pb-24">
@@ -324,6 +391,115 @@ function CheckoutSession({ showtimeId }) {
                 <p className="text-xs text-[#71717A] mt-2">
                   Mã ưu đãi và tổng tiền được máy chủ kiểm tra tự động.
                 </p>
+
+                {evaluatedPromotions.length > 0 && (
+                  <div className="mt-4 pt-4 border-t border-white/8">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-xs font-semibold text-[#F5F3EF] flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-[#D71932]" />
+                        Ưu đãi hiện có
+                      </span>
+                      <span className="text-[11px] text-[#71717A]">
+                        Chọn 1 ưu đãi khả dụng cho hóa đơn
+                      </span>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {evaluatedPromotions.map(({ promo, evalResult }) => {
+                        const isSelected =
+                          promotionCode.trim().toUpperCase() === promo.code.toUpperCase();
+                        const isPercent =
+                          String(promo.discountType || '').toLowerCase() === 'percent';
+                        const discountLabel = isPercent
+                          ? `Giảm ${Number(promo.discountValue)}%`
+                          : `Giảm ${formatCurrency(promo.discountValue)}`;
+                        const minOrder = Number(promo.minOrderAmount) || 0;
+                        const ineligibleText =
+                          evalResult.missingAmount > 0
+                            ? `Cần thêm ${formatCurrency(evalResult.missingAmount)} để áp dụng`
+                            : evalResult.reason;
+
+                        return (
+                          <button
+                            key={promo.id ?? promo.code}
+                            type="button"
+                            disabled={submitting || !evalResult.eligible}
+                            aria-pressed={isSelected}
+                            data-eligible={evalResult.eligible ? 'true' : 'false'}
+                            onClick={() => {
+                              if (!evalResult.eligible) return;
+                              setPromotionCode(isSelected ? '' : promo.code);
+                              setQuoteError('');
+                            }}
+                            className={`text-left rounded-xl p-3.5 border transition flex flex-col justify-between gap-2 ${
+                              !evalResult.eligible
+                                ? 'bg-[#09090B] border-white/5 text-[#71717A] opacity-45 grayscale cursor-not-allowed'
+                                : isSelected
+                                ? 'bg-[#D71932]/15 border-[#D71932] text-[#F5F3EF] cursor-pointer'
+                                : 'bg-[#17171C] border-white/10 hover:border-[#D71932]/60 text-[#F5F3EF] cursor-pointer'
+                            }`}
+                          >
+                            <div className="w-full">
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`font-mono-code text-xs font-bold tracking-wider px-2 py-0.5 rounded ${
+                                    !evalResult.eligible
+                                      ? 'bg-white/5 text-[#71717A]'
+                                      : isSelected
+                                      ? 'bg-[#D71932] text-white'
+                                      : 'bg-white/10 text-[#F5F3EF]'
+                                  }`}
+                                >
+                                  {promo.code}
+                                </span>
+                                {isSelected ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D71932]">
+                                    <Check className="w-3.5 h-3.5" /> Đang áp dụng
+                                  </span>
+                                ) : evalResult.eligible ? (
+                                  <span className="text-[11px] font-semibold text-emerald-400">
+                                    -{formatCurrency(evalResult.estimatedDiscount)}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-medium text-[#71717A]">
+                                    Không khả dụng
+                                  </span>
+                                )}
+                              </div>
+                              <p
+                                className={`text-sm font-semibold mt-2 ${
+                                  evalResult.eligible ? 'text-[#F5F3EF]' : 'text-[#71717A]'
+                                }`}
+                              >
+                                {discountLabel}
+                                {isPercent && promo.maxDiscountAmount != null
+                                  ? ` (tối đa ${formatCurrency(promo.maxDiscountAmount)})`
+                                  : ''}
+                              </p>
+                              {promo.description && (
+                                <p className="text-[11px] text-[#A1A1AA] mt-0.5 line-clamp-2">
+                                  {promo.description}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="pt-2 border-t border-white/8 text-[11px] w-full flex items-center justify-between gap-2">
+                              {evalResult.eligible ? (
+                                <span className="text-[#A1A1AA]">
+                                  {minOrder > 0
+                                    ? `Đơn từ ${formatCurrency(minOrder)}`
+                                    : 'Áp dụng mọi hóa đơn'}
+                                </span>
+                              ) : (
+                                <span className="text-amber-400/80">{ineligibleText}</span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {quoteError && (
                   <p role="alert" className="text-red-300 mt-3 text-xs bg-red-950/50 p-3 rounded-lg border border-red-800/70">
                     {quoteError}{' '}
@@ -478,12 +654,14 @@ function CheckoutSession({ showtimeId }) {
                   ? `THANH TOÁN PAYPAL ($${estimatedUsd})`
                   : 'XÁC NHẬN ĐẶT VÉ'}
               </button>
-              <Link
-                to={`/booking/${showtimeId}`}
-                className="block text-center text-xs text-[#71717A] hover:text-[#F5F3EF] mt-4 transition"
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleBackToSeatSelection}
+                className="block w-full text-center text-xs text-[#71717A] hover:text-[#F5F3EF] mt-4 transition cursor-pointer disabled:opacity-40"
               >
                 Quay lại chọn ghế
-              </Link>
+              </button>
             </aside>
           </div>
         )}

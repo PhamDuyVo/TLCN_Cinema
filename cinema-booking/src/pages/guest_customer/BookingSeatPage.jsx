@@ -4,7 +4,14 @@ import showtimeApi from '../../api/showtimeApi';
 import bookingApi from '../../api/bookingApi';
 import useCountdown from '../../hooks/useCountdown';
 import { CinemaErrorState } from '../../components/common/CinemaStates';
-import { canSelectSeat, dataOf, errorMessage, timedHold, safeUrl } from '../../utils/booking';
+import {
+  canSelectSeat,
+  dataOf,
+  errorMessage,
+  timedHold,
+  safeUrl,
+  validateNoSingleSeatGap,
+} from '../../utils/booking';
 import { formatCurrency, formatDateTime } from '../../utils/format';
 import { Popcorn, Clock, AlertCircle } from 'lucide-react';
 
@@ -40,6 +47,7 @@ function BookingSession({ showtimeId }) {
   const [online, setOnline] = useState(false);
   const operation = useRef(false);
   const alive = useRef(true);
+  const hasEditedLocally = useRef(false);
   const { formattedTime, isExpired } = useCountdown(hold?.expiresAt, hold?.clockOffset);
 
   const refresh = useCallback(async () => {
@@ -55,7 +63,18 @@ function BookingSession({ showtimeId }) {
       if (!alive.current) return;
       setMap(seats);
       setHold(timedHold(current));
-      setSelected(current.status === 'ACTIVE' ? current.seatIds : []);
+      if (current.status === 'ACTIVE' && current.seatIds?.length > 0 && !hasEditedLocally.current) {
+        setSelected(current.seatIds);
+      } else {
+        const activeHoldSet = new Set(current.status === 'ACTIVE' ? current.seatIds || [] : []);
+        const seatById = new Map((seats?.seats || []).map((s) => [s.id, s]));
+        setSelected((prev) =>
+          prev.filter((id) => {
+            const seat = seatById.get(id);
+            return seat && (seat.status === 'AVAILABLE' || activeHoldSet.has(id));
+          })
+        );
+      }
       if (Array.isArray(comboList)) setCombos(comboList);
       setOnline(true);
       setError('');
@@ -91,12 +110,14 @@ function BookingSession({ showtimeId }) {
     setBusy(true);
     setError('');
     try {
+      const releaseFn = showtimeApi.cancelHold || showtimeApi.deleteHold;
       const current = dataOf(
         await (release
-          ? showtimeApi.deleteHold(showtimeId)
+          ? releaseFn(showtimeId)
           : showtimeApi.putHold(showtimeId, ids))
       );
       if (alive.current) {
+        hasEditedLocally.current = false;
         setHold(timedHold(current));
         setSelected(current.seatIds || []);
         setOnline(true);
@@ -113,10 +134,14 @@ function BookingSession({ showtimeId }) {
   }
 
   const expired = hold?.status === 'EXPIRED' || (hold?.status === 'ACTIVE' && isExpired);
+  const serverHeldIds = hold?.status === 'ACTIVE' && !isExpired ? hold.seatIds || [] : [];
+  const serverActiveHold = serverHeldIds.length > 0;
   const own = !expired ? selected : [];
+  const selectableOwnIds = Array.from(new Set([...own, ...serverHeldIds]));
+  const gapCheck = validateNoSingleSeatGap(map?.seats || [], own, serverHeldIds);
 
   function toggle(seat) {
-    if (busy || expired || !online || !canSelectSeat(seat, own)) return;
+    if (busy || expired || !online || !canSelectSeat(seat, selectableOwnIds)) return;
     const next = own.includes(seat.id)
       ? own.filter((id) => id !== seat.id)
       : [...own, seat.id];
@@ -124,14 +149,55 @@ function BookingSession({ showtimeId }) {
       setError('Mỗi lượt đặt tối đa 8 ghế.');
       return;
     }
-    save(next, next.length === 0);
+    if (next.length === 0 && serverActiveHold) {
+      save([], true);
+      return;
+    }
+    hasEditedLocally.current = true;
+    setError('');
+    setSelected(next);
   }
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    if (!chosen.length || busy || expired || !online) return;
+    if (!gapCheck.valid) {
+      setError(gapCheck.message);
+      return;
+    }
+    if (operation.current) return;
+    operation.current = true;
+    setBusy(true);
+    setError('');
     try {
-      sessionStorage.setItem('selected_combos', JSON.stringify(quantities));
-    } catch {}
-    navigate(`/checkout?showtimeId=${showtimeId}`);
+      const startFn = showtimeApi.startHold || showtimeApi.putHold;
+      const current = dataOf(await startFn(showtimeId, own));
+      if (!alive.current) return;
+      hasEditedLocally.current = false;
+      setHold(timedHold(current));
+      setSelected(current.seatIds || own);
+      setOnline(true);
+      try {
+        sessionStorage.setItem('selected_combos', JSON.stringify(quantities));
+      } catch {}
+      navigate(`/checkout?showtimeId=${showtimeId}`);
+    } catch (e) {
+      if (alive.current) {
+        setError(errorMessage(e));
+      }
+    } finally {
+      operation.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
+
+  const handleClearSeats = () => {
+    if (serverActiveHold) {
+      save([], true);
+    } else {
+      hasEditedLocally.current = true;
+      setSelected([]);
+      setError('');
+    }
   };
 
   const show = map?.showtime;
@@ -176,7 +242,7 @@ function BookingSession({ showtimeId }) {
             </p>
           </div>
 
-          {own.length > 0 && !expired && (
+          {serverActiveHold && own.length > 0 && !expired && (
             <div className="flex items-center gap-3 bg-[#101014] border border-[#D71932]/50 px-4 py-2.5 rounded-xl">
               <Clock className="w-4 h-4 text-[#D71932]" />
               <div className="text-right">
@@ -289,7 +355,7 @@ function BookingSession({ showtimeId }) {
                               >
                                 {seats.map((seat) => {
                                   const isSelected = own.includes(seat.id);
-                                  const selectable = canSelectSeat(seat, own);
+                                  const selectable = canSelectSeat(seat, selectableOwnIds);
                                   const isVip = seat.seatType?.toUpperCase() === 'VIP';
                                   const isCouple = seat.seatType?.toUpperCase() === 'COUPLE';
 
@@ -342,6 +408,16 @@ function BookingSession({ showtimeId }) {
                       disabled={busy || expired || !online}
                     />
                   </Suspense>
+                )}
+
+                {own.length > 0 && !gapCheck.valid && (
+                  <div
+                    role="alert"
+                    className="mt-5 bg-amber-950/50 border border-amber-500/40 text-amber-200 rounded-xl px-4 py-3 text-xs flex items-center gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>{gapCheck.message}</span>
+                  </div>
                 )}
 
                 {/* Legend */}
@@ -530,7 +606,7 @@ function BookingSession({ showtimeId }) {
                 <button
                   type="button"
                   disabled={!chosen.length || busy}
-                  onClick={() => save([], true)}
+                  onClick={handleClearSeats}
                   className="w-full text-[#71717A] hover:text-[#F5F3EF] text-xs mt-3 transition disabled:opacity-40 cursor-pointer"
                 >
                   Bỏ chọn tất cả ghế

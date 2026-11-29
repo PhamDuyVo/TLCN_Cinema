@@ -13,4 +13,5 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long> {
     @org.springframework.data.jpa.repository.Query("select p from Promotion p where p.code = :code")
     Optional<Promotion> lockByCode(@org.springframework.data.repository.query.Param("code") String code);
     Optional<Promotion> findByCodeAndStatus(String code, String status);
+    java.util.List<Promotion> findByStatusOrderByIdDesc(String status);
 }

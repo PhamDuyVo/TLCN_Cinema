@@ -15,6 +15,11 @@ public class PromotionController {
 
     private final PromotionService promotionService;
 
+    @GetMapping
+    public ResponseEntity<ApiResponse<java.util.List<com.cinema.booking.entity.Promotion>>> listPromotions() {
+        return ResponseEntity.ok(ApiResponse.success(promotionService.getAvailablePromotions()));
+    }
+
     @PostMapping("/apply")
     public ResponseEntity<ApiResponse<PromotionApplyResponse>> applyPromotion(@RequestBody PromotionApplyRequest request) {
         PromotionApplyResponse response = promotionService.applyPromotion(request);

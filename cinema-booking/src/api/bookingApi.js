@@ -6,6 +6,7 @@ export const bookingApi = {
   getBookingDetail: (code) => axiosClient.get(`/bookings/${code}`),
   getMyBookings: () => axiosClient.get('/bookings/my-tickets'),
   applyPromotion: (data) => axiosClient.post('/promotions/apply', data),
+  getPromotions: () => axiosClient.get('/promotions'),
   getCombos: () => axiosClient.get('/combos'),
   createPayPalOrder: (bookingCode) => axiosClient.post('/payments/paypal/create-order', { bookingCode }),
   capturePayPalOrder: (orderId) => axiosClient.post('/payments/paypal/capture-order', { orderId }),

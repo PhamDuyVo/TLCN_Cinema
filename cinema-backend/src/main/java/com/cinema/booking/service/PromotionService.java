@@ -20,6 +20,10 @@ public class PromotionService {
 
     private final PromotionRepository promotionRepository;
 
+    public List<Promotion> getAvailablePromotions() {
+        return promotionRepository.findByStatusOrderByIdDesc("active");
+    }
+
     public PromotionApplyResponse applyPromotion(PromotionApplyRequest request) {
         if (request.getCode() == null || request.getCode().isBlank()) {
             throw new IllegalArgumentException("Mã khuyến mãi không được để trống.");
@@ -52,7 +56,7 @@ public class PromotionService {
         if("percent".equals(promo.getDiscountType())) {
             if(value.compareTo(BigDecimal.valueOf(100))>0) throw new IllegalArgumentException("Invalid voucher percent");
             discount=amount.multiply(value).divide(BigDecimal.valueOf(100),2,RoundingMode.HALF_UP);
-        } else if("amount".equals(promo.getDiscountType())) discount=value;
+        } else if("amount".equals(promo.getDiscountType()) || "fixed".equalsIgnoreCase(promo.getDiscountType())) discount=value;
         else throw new IllegalArgumentException("Unsupported voucher type");
         if(promo.getMaxDiscountAmount()!=null) discount=discount.min(promo.getMaxDiscountAmount().max(BigDecimal.ZERO));
         return discount.min(amount).setScale(2,RoundingMode.HALF_UP);

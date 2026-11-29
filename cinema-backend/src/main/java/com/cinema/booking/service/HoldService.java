@@ -81,6 +81,134 @@ public class HoldService {
   }
   return snapshot(id,user);
  }
+ public HoldDto startCheckoutHold(Long id, Long user, List<Long> ids) {
+  requireUser(user);
+  Showtime show = lock(id);
+  bookable(show);
+  validateSeats(show, ids, false);
+  LocalDateTime now = LocalDateTime.now();
+  List<ShowtimeSeat> rows = inventory.findByShowtimeId(id);
+  Set<Long> booked = new HashSet<>();
+  tickets.findByShowtimeId(id).stream().filter(HoldService::activeTicket).forEach(t -> booked.add(t.getSeat().getId()));
+  Set<Long> heldByOthers = new HashSet<>();
+  for (ShowtimeSeat row : rows) {
+   if ("booked".equals(row.getStatus())) {
+    booked.add(row.getSeatId());
+   } else if (live(row, now) && !user.equals(row.getHeldByUserId())) {
+    heldByOthers.add(row.getSeatId());
+   }
+  }
+  for (Long seat : ids) {
+   if (booked.contains(seat) || heldByOthers.contains(seat)) {
+    throw new IllegalArgumentException("Seat already booked or held");
+   }
+  }
+  validateNoSingleSeatGap(show, ids, booked, heldByOthers);
+  HoldSession session = sessions.findByShowtimeIdAndUserId(id, user).orElse(null);
+  if (session == null) {
+   session = new HoldSession();
+   session.setShowtimeId(id);
+   session.setUserId(user);
+  }
+  session.setExpiresAt(now.plusSeconds(300).withNano(0));
+  sessions.save(session);
+  List<Long> previouslyHeld = rows.stream()
+      .filter(r -> user.equals(r.getHeldByUserId()) && "held".equals(r.getStatus()))
+      .map(ShowtimeSeat::getSeatId).toList();
+  for (ShowtimeSeat row : rows) {
+   if (user.equals(row.getHeldByUserId()) && "held".equals(row.getStatus())) release(row);
+  }
+  for (Long seat : ids) {
+   ShowtimeSeat row = rows.stream().filter(r -> r.getSeatId().equals(seat)).findFirst().orElseGet(ShowtimeSeat::new);
+   row.setShowtimeId(id);
+   row.setSeatId(seat);
+   row.setStatus("held");
+   row.setHeldByUserId(user);
+   row.setHoldExpiresAt(session.getExpiresAt());
+   inventory.save(row);
+  }
+  List<Long> unselected = previouslyHeld.stream().filter(s -> !ids.contains(s)).toList();
+  if (!unselected.isEmpty() && events != null) {
+   events.publishEvent(new SeatStatusEvent(id, unselected, "AVAILABLE", null, null));
+  }
+  if (!ids.isEmpty() && events != null) {
+   events.publishEvent(new SeatStatusEvent(id, ids, "HOLDING", user, session.getExpiresAt()));
+  }
+  return snapshot(id, user);
+ }
+ public HoldDto cancelHold(Long id, Long user) {
+  requireUser(user);
+  lock(id);
+  List<ShowtimeSeat> rows = inventory.findByShowtimeId(id);
+  List<Long> released = rows.stream()
+      .filter(r -> user.equals(r.getHeldByUserId()) && "held".equals(r.getStatus()))
+      .map(ShowtimeSeat::getSeatId).toList();
+  rows.stream()
+      .filter(r -> user.equals(r.getHeldByUserId()) && "held".equals(r.getStatus()))
+      .forEach(this::release);
+  sessions.findByShowtimeIdAndUserId(id, user).ifPresent(s -> {
+   sessions.delete(s);
+   sessions.flush();
+  });
+  if (!released.isEmpty() && events != null) {
+   events.publishEvent(new SeatStatusEvent(id, released, "AVAILABLE", null, null));
+  }
+  return snapshot(id, user);
+ }
+ private void validateNoSingleSeatGap(Showtime show, List<Long> selectedIds, Set<Long> booked, Set<Long> heldByOthers) {
+  if (selectedIds == null || selectedIds.isEmpty()) return;
+  Set<Long> selectedSet = new HashSet<>(selectedIds);
+  List<Seat> hallSeats = seats.findByHallIdOrderBySeatRowAscSeatColAsc(show.getHall().getId());
+  Map<String, List<Seat>> byRow = new LinkedHashMap<>();
+  for (Seat s : hallSeats) {
+   byRow.computeIfAbsent(s.getSeatRow(), k -> new ArrayList<>()).add(s);
+  }
+  for (List<Seat> rowSeats : byRow.values()) {
+   if (rowSeats.stream().noneMatch(s -> selectedSet.contains(s.getId()))) continue;
+   rowSeats.sort(Comparator.comparingInt(s -> s.getLayoutCol() != null ? s.getLayoutCol() : s.getSeatCol()));
+   List<List<Seat>> blocks = new ArrayList<>();
+   List<Seat> currentBlock = new ArrayList<>();
+   Integer prevCol = null;
+   for (Seat s : rowSeats) {
+    int col = s.getLayoutCol() != null ? s.getLayoutCol() : s.getSeatCol();
+    if (prevCol != null && col - prevCol > 1) {
+     blocks.add(currentBlock);
+     currentBlock = new ArrayList<>();
+    }
+    currentBlock.add(s);
+    prevCol = col;
+   }
+   if (!currentBlock.isEmpty()) blocks.add(currentBlock);
+   for (List<Seat> block : blocks) {
+    if (block.stream().noneMatch(s -> selectedSet.contains(s.getId()))) continue;
+    int i = 0;
+    while (i < block.size()) {
+     if (isEmptySeat(block.get(i), selectedSet, booked, heldByOthers)) {
+      int start = i;
+      while (i < block.size() && isEmptySeat(block.get(i), selectedSet, booked, heldByOthers)) {
+       i++;
+      }
+      int end = i - 1;
+      if (start == end) {
+       boolean leftSelected = start > 0 && selectedSet.contains(block.get(start - 1).getId());
+       boolean rightSelected = end < block.size() - 1 && selectedSet.contains(block.get(end + 1).getId());
+       if (leftSelected || rightSelected) {
+        throw new IllegalArgumentException("Vui lòng không chừa 1 ghế trống bên trái hoặc bên phải của các ghế bạn đã chọn");
+       }
+      }
+     } else {
+      i++;
+     }
+    }
+   }
+  }
+ }
+ private boolean isEmptySeat(Seat s, Set<Long> selectedSet, Set<Long> booked, Set<Long> heldByOthers) {
+  return "active".equalsIgnoreCase(s.getStatus())
+      && !selectedSet.contains(s.getId())
+      && !booked.contains(s.getId())
+      && !heldByOthers.contains(s.getId());
+ }
  private void release(ShowtimeSeat r) { r.setStatus("available"); r.setHeldByUserId(null); r.setHoldExpiresAt(null); inventory.save(r); }
  public static boolean live(ShowtimeSeat r,LocalDateTime now) { return "held".equals(r.getStatus()) && r.getHoldExpiresAt()!=null && r.getHoldExpiresAt().isAfter(now); }
  private HoldDto snapshot(Long id,Long user) {
