@@ -344,6 +344,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .phone(user.getPhone())
                 .role(user.getRole().name())
+                .cinemaId(user.getCinemaId())
                 .status(user.getStatus().name())
                 .memberCode(memberCode)
                 .avatarAssetId(user.getAvatarAssetId())

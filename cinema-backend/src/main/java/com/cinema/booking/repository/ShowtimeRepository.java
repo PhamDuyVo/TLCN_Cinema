@@ -15,4 +15,5 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
     List<Showtime> findByMovieId(Long movieId);
     List<Showtime> findByMovieIdAndStartTimeBetween(Long movieId, LocalDateTime start, LocalDateTime end);
     List<Showtime> findByStatusAndStartTimeBetweenOrderByStartTimeAsc(String status, LocalDateTime start, LocalDateTime end);
+    List<Showtime> findByHallIdInAndStartTimeBetweenOrderByStartTimeAsc(List<Long> hallIds, LocalDateTime start, LocalDateTime end);
 }

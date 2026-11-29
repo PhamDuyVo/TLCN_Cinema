@@ -73,6 +73,16 @@ public class Booking {
     @Column(name = "expires_at")
     private LocalDateTime expiresAt;
 
+    @Column(name = "sale_channel", length = 20)
+    @Builder.Default
+    private String saleChannel = "online";
+
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
+
+    @Column(name = "created_by_staff_id")
+    private Long createdByStaffId;
+
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Ticket> tickets = new ArrayList<>();

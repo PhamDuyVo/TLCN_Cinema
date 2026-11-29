@@ -55,6 +55,8 @@ public class SecurityConfig {
                         .requestMatchers("/ws/**").permitAll()
                         // Admin endpoints
                         .requestMatchers("/admin/**", "/media/**").hasRole("ADMIN")
+                        // Staff endpoints
+                        .requestMatchers("/staff/**").hasAnyRole("STAFF", "ADMIN")
                         // Authenticated endpoints (Bookings, User Profile, etc.)
                         .anyRequest().authenticated()
                 )

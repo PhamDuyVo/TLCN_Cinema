@@ -145,6 +145,7 @@ public class AuthDtos {
         private String email;
         private String phone;
         private String role;
+        private Long cinemaId;
         private String status;
         private String memberCode;
         private String avatarAssetId;

@@ -13,4 +13,5 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     List<Ticket> findByShowtimeId(Long showtimeId);
     List<Ticket> findByBookingId(Long bookingId);
     List<Ticket> findByShowtimeIdAndSeatIdIn(Long showtimeId, List<Long> seatIds);
+    long countByCheckedInByAndCheckedInAtBetween(Long checkedInBy, java.time.LocalDateTime start, java.time.LocalDateTime end);
 }
