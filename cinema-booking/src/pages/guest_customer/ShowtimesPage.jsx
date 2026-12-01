@@ -16,6 +16,7 @@ import { Film, MapPin, ArrowUpRight } from 'lucide-react';
 export default function ShowtimesPage() {
   const [searchParams] = useSearchParams();
   const initialMode = searchParams.get('mode') === 'cinema' ? 'cinema' : 'movie';
+  const initialCinemaId = searchParams.get('cinemaId') || '';
   const [viewMode, setViewMode] = useState(initialMode);
 
   const [movies, setMovies] = useState([]);
@@ -56,7 +57,9 @@ export default function ShowtimesPage() {
         if (!active) return;
         setMovies(movieList || []);
         setCinemas(cinemaList || []);
-        if (cinemaList && cinemaList.length > 0) {
+        if (initialCinemaId && cinemaList?.some((c) => String(c.id) === initialCinemaId)) {
+          setSelectedCinemaId(initialCinemaId);
+        } else if (cinemaList && cinemaList.length > 0) {
           setSelectedCinemaId(String(cinemaList[0].id));
         }
       })
@@ -66,7 +69,7 @@ export default function ShowtimesPage() {
     return () => {
       active = false;
     };
-  }, [retry]);
+  }, [retry, initialCinemaId]);
 
   useEffect(() => {
     let active = true;

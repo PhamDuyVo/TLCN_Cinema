@@ -77,3 +77,12 @@ app:
     max-banner-bytes: ${MEDIA_MAX_BANNER_BYTES:10485760}
     max-avatar-bytes: ${MEDIA_MAX_AVATAR_BYTES:3145728}
     max-trailer-bytes: ${MEDIA_MAX_TRAILER_BYTES:209715200}
+  ai:
+    provider: ${AI_PROVIDER:mock}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.0-flash}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+      timeout-ms: ${GEMINI_TIMEOUT_MS:15000}
+    mock:
+      simulate-delay-ms: ${AI_MOCK_DELAY_MS:250}

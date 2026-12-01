@@ -4,6 +4,7 @@ import { MotionConfig } from 'framer-motion';
 import Header from '../components/common/Header';
 import Footer from '../components/common/Footer';
 import AuthPages from '../pages/guest_customer/AuthPages';
+import CustomerChatbotWidget from '../components/chat/CustomerChatbotWidget';
 import { CinemaPortalProvider } from '../components/common/CinemaPortal';
 import { ApertureOpening, ProjectorPageEntrance } from '../components/common/CinemaMotion';
 import { RouteTransitionSkeleton } from '../components/common/CinemaStates';
@@ -72,6 +73,7 @@ export const CustomerLayout = ({ realLocation }) => {
             </ProjectorPageEntrance>
           </main>
           <Footer />
+          <CustomerChatbotWidget isAuthRoute={isAuthRoute} />
           {gatewayPhase !== 'closed' && (
             <div
               className={`fixed inset-x-0 top-[72px] bottom-0 z-40 overflow-y-auto overflow-x-hidden ${

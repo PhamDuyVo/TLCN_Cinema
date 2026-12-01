@@ -51,6 +51,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/genres/**").permitAll()
                         .requestMatchers("/promotions/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/ai/chat").permitAll()
+                        .requestMatchers("/ai/history/**").hasRole("CUSTOMER")
                         .requestMatchers("/payments/paypal-return", "/payments/paypal-cancel", "/payments/paypal/capture-order").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         // Admin endpoints
