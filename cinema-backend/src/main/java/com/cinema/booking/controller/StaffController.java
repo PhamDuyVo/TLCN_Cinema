@@ -2,6 +2,8 @@ package com.cinema.booking.controller;
 
 import com.cinema.booking.dto.ApiResponse;
 import com.cinema.booking.dto.StaffDtos.*;
+import com.cinema.booking.entity.FoodCombo;
+import com.cinema.booking.repository.FoodComboRepository;
 import com.cinema.booking.security.UserPrincipal;
 import com.cinema.booking.service.StaffService;
 import lombok.RequiredArgsConstructor;
@@ -10,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/staff")
@@ -17,6 +20,7 @@ import java.util.List;
 public class StaffController {
 
     private final StaffService staffService;
+    private final FoodComboRepository foodComboRepository;
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<StaffProfileDto>> getProfile(
@@ -104,5 +108,28 @@ public class StaffController {
             @RequestBody(required = false) ResendEmailRequest request) {
         staffService.resendTicketEmail(user.getId(), id, request != null ? request.getEmail() : null);
         return ResponseEntity.ok(ApiResponse.success("Đã gửi lại vé điện tử qua email!", null));
+    }
+
+    @GetMapping("/pos/combos")
+    public ResponseEntity<ApiResponse<List<FoodCombo>>> getPosCombos() {
+        List<FoodCombo> list = foodComboRepository.findAll().stream()
+                .filter(c -> !"deleted".equalsIgnoreCase(c.getStatus()))
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success(list));
+    }
+
+    @PatchMapping("/pos/combos/{id}/availability")
+    public ResponseEntity<ApiResponse<FoodCombo>> togglePosComboAvailability(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> payload) {
+        FoodCombo combo = foodComboRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Combo không tồn tại"));
+        boolean available = payload.get("isAvailable") != null
+                ? Boolean.parseBoolean(String.valueOf(payload.get("isAvailable")))
+                : !Boolean.TRUE.equals(combo.getIsAvailable());
+        combo.setIsAvailable(available);
+        FoodCombo saved = foodComboRepository.save(combo);
+        return ResponseEntity.ok(ApiResponse.success(
+                available ? "Đã mở bán lại món!" : "Đã tắt món (hết hàng)!", saved));
     }
 }

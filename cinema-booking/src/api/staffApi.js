@@ -13,6 +13,9 @@ export const staffApi = {
   deliverCombos: (id) => axiosClient.post(`/staff/bookings/${id}/deliver-combos`),
   resendEmail: (id, email) =>
     axiosClient.post(`/staff/bookings/${id}/resend-email`, email ? { email } : {}),
+  getCombos: () => axiosClient.get('/staff/pos/combos'),
+  toggleComboAvailability: (id, isAvailable) =>
+    axiosClient.patch(`/staff/pos/combos/${id}/availability`, { isAvailable }),
 };
 
 export default staffApi;

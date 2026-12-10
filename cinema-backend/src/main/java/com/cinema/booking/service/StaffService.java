@@ -472,8 +472,9 @@ public class StaffService {
         }
 
         if (matchedTicketId != null) {
+            final Long finalMatchedTicketId = matchedTicketId;
             StaffTicketDto targetTicket = bookingDto.getTickets().stream()
-                    .filter(t -> matchedTicketId.equals(t.getId()))
+                    .filter(t -> finalMatchedTicketId.equals(t.getId()))
                     .findFirst()
                     .orElse(null);
             if (targetTicket != null && isTicketCheckedIn(targetTicket)) {

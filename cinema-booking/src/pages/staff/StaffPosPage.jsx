@@ -90,14 +90,40 @@ export default function StaffPosPage() {
     loadShowtimes();
   }, [loadShowtimes]);
 
+  const [togglingComboId, setTogglingComboId] = useState(null);
+
+  const handleToggleComboStock = async (combo) => {
+    setTogglingComboId(combo.id);
+    try {
+      const next = !combo.isAvailable;
+      await staffApi.toggleComboAvailability(combo.id, next);
+      setCombos((prev) => prev.map((c) => (c.id === combo.id ? { ...c, isAvailable: next } : c)));
+      if (!next) {
+        setComboQuantities((q) => ({ ...q, [combo.id]: 0 }));
+      }
+    } catch {
+      // ignore
+    } finally {
+      setTogglingComboId(null);
+    }
+  };
+
   useEffect(() => {
-    bookingApi
+    staffApi
       .getCombos()
       .then(dataOf)
       .then((list) => {
         if (Array.isArray(list)) setCombos(list);
       })
-      .catch(() => {});
+      .catch(() => {
+        bookingApi
+          .getCombos()
+          .then(dataOf)
+          .then((list) => {
+            if (Array.isArray(list)) setCombos(list);
+          })
+          .catch(() => {});
+      });
 
     if (bookingApi.getPromotions) {
       bookingApi
@@ -480,24 +506,44 @@ export default function StaffPosPage() {
               <p className="text-xs text-[#71717A]">Chưa có combo khả dụng.</p>
             ) : (
               <div className="grid sm:grid-cols-2 gap-3">
-                {combos.map((combo) => (
+                {combos.map((combo) => {
+                  const isAvailable = combo.isAvailable !== false;
+                  return (
                   <div
                     key={combo.id}
-                    className="bg-[#17171C] border border-white/8 rounded-xl p-3 flex items-center justify-between gap-3"
+                    className={`bg-[#17171C] border rounded-xl p-3 flex items-center justify-between gap-3 transition ${
+                      isAvailable ? 'border-white/8' : 'border-amber-500/30 opacity-70'
+                    }`}
                   >
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-[#F5F3EF] truncate">
-                        {combo.name}
-                      </p>
-                      <p className="text-xs font-mono-code text-[#A1A1AA] mt-0.5">
-                        {formatCurrency(combo.price)}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs sm:text-sm font-semibold text-[#F5F3EF] truncate">
+                          {combo.name}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <p className="text-xs font-mono-code text-[#A1A1AA]">
+                          {formatCurrency(combo.price)}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={togglingComboId === combo.id}
+                          onClick={() => handleToggleComboStock(combo)}
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border cursor-pointer transition ${
+                            isAvailable
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-amber-500/20 hover:text-amber-300'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-emerald-500/20 hover:text-emerald-300'
+                          }`}
+                        >
+                          {isAvailable ? 'Còn hàng · Tắt' : 'Hết hàng · Bật lại'}
+                        </button>
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5 bg-[#101014] p-1 rounded-lg border border-white/8">
                       <button
                         type="button"
                         aria-label={`Giảm POS ${combo.name}`}
-                        disabled={!(comboQuantities[combo.id] > 0)}
+                        disabled={!isAvailable || !(comboQuantities[combo.id] > 0)}
                         onClick={() =>
                           setComboQuantities((q) => ({
                             ...q,
@@ -514,19 +560,21 @@ export default function StaffPosPage() {
                       <button
                         type="button"
                         aria-label={`Thêm POS ${combo.name}`}
+                        disabled={!isAvailable}
                         onClick={() =>
                           setComboQuantities((q) => ({
                             ...q,
                             [combo.id]: (q[combo.id] || 0) + 1,
                           }))
                         }
-                        className="w-7 h-7 rounded bg-[#D71932] text-white cursor-pointer"
+                        className="w-7 h-7 rounded bg-[#D71932] text-white disabled:opacity-30 cursor-pointer"
                       >
                         +
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
