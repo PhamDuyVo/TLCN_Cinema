@@ -12,6 +12,7 @@ export const adminApi = {
   getRoomsByCinema: (cinemaId) => axiosClient.get(`/admin/cinemas/${cinemaId}/rooms`),
   createCinema: (data) => axiosClient.post('/admin/cinemas', data),
   updateCinema: (id, data) => axiosClient.put(`/admin/cinemas/${id}`, data),
+  deleteCinema: (id) => axiosClient.delete(`/admin/cinemas/${id}`),
   updateCinemaStatus: (id, status) => axiosClient.patch(`/admin/cinemas/${id}/status`, { status }),
   uploadCinemaImage: (formData) =>
     axiosClient.post('/admin/cinemas/upload-image', formData, {
@@ -33,18 +34,22 @@ export const adminApi = {
   // Ghế (Seats)
   getSeatsByHall: (hallId) => axiosClient.get(`/admin/halls/${hallId}/seats`),
   updateSeatStatus: (id, status) => axiosClient.patch(`/admin/seats/${id}/status`, { status }),
+  updateSeat: (id, data) => axiosClient.put(`/admin/seats/${id}`, data),
+  getSeatTypes: () => axiosClient.get('/admin/seat-types'),
   generateSeats: (hallId, data) => axiosClient.post(`/admin/halls/${hallId}/seats/generate`, data),
 
   // Suất chiếu
   getShowtimes: (params) => axiosClient.get('/admin/showtimes', { params }),
   createShowtime: (data) => axiosClient.post('/admin/showtimes', data),
   updateShowtime: (id, data) => axiosClient.put(`/admin/showtimes/${id}`, data),
+  deleteShowtime: (id) => axiosClient.delete(`/admin/showtimes/${id}`),
   cancelShowtime: (id) => axiosClient.patch(`/admin/showtimes/${id}/status`, { status: 'cancelled' }),
 
   // Người dùng
   getUsers: (params) => axiosClient.get('/admin/users', { params }),
   updateUserStatus: (id, status) => axiosClient.patch(`/admin/users/${id}/status`, { status }),
   createUser: (data) => axiosClient.post('/admin/users', data),
+  updateUser: (id, data) => axiosClient.put(`/admin/users/${id}`, data),
 
   // Thống kê
   getDashboardStats: (params) => axiosClient.get('/admin/stats/dashboard', { params }),
@@ -66,6 +71,14 @@ export const adminApi = {
   updatePromotion: (id, data) => axiosClient.put(`/admin/promotions/${id}`, data),
   togglePromotionStatus: (id, isActive) => axiosClient.patch(`/admin/promotions/${id}/status`, { isActive }),
   deletePromotion: (id) => axiosClient.delete(`/admin/promotions/${id}`),
+
+  // Combo bắp nước
+  getCombos: () => axiosClient.get('/admin/combos'),
+  createCombo: (data) => axiosClient.post('/admin/combos', data),
+  updateCombo: (id, data) => axiosClient.put(`/admin/combos/${id}`, data),
+  toggleComboAvailability: (id, isAvailable) =>
+    axiosClient.patch(`/admin/combos/${id}/availability`, { isAvailable }),
+  deleteCombo: (id) => axiosClient.delete(`/admin/combos/${id}`),
 };
 
 export default adminApi;

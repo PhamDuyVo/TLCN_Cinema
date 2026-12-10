@@ -42,6 +42,7 @@ public class AdminController {
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
     private final PromotionRepository promotionRepository;
+    private final FoodComboRepository foodComboRepository;
     private final PasswordEncoder passwordEncoder;
     private final AdminStatsService adminStatsService;
     private final TicketRepository ticketRepository;
@@ -119,6 +120,7 @@ public class AdminController {
                 .email(u.getEmail())
                 .phone(u.getPhone())
                 .role(u.getRole().name())
+                .cinemaId(u.getCinemaId())
                 .status(u.getStatus().name())
                 .createdAt(u.getCreatedAt())
                 .build()).collect(Collectors.toList());
@@ -402,6 +404,37 @@ public class AdminController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật trạng thái ghế thành công!", saved));
     }
 
+    @PutMapping("/seats/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Seat>> updateSeat(@PathVariable Long id,
+                                                        @RequestBody Map<String, Object> payload) {
+        Seat seat = seatRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Ghế không tồn tại"));
+        if (payload.get("seatTypeId") != null && !String.valueOf(payload.get("seatTypeId")).isBlank()) {
+            Long stId = Long.valueOf(String.valueOf(payload.get("seatTypeId")));
+            SeatType st = seatTypeRepository.findById(stId)
+                    .orElseThrow(() -> new IllegalArgumentException("Loại ghế không tồn tại"));
+            seat.setSeatType(st);
+        }
+        if (payload.get("status") != null && !String.valueOf(payload.get("status")).isBlank()) {
+            seat.setStatus(String.valueOf(payload.get("status")).toLowerCase());
+        }
+        if (payload.get("seatRow") != null && !String.valueOf(payload.get("seatRow")).isBlank()) {
+            seat.setSeatRow(String.valueOf(payload.get("seatRow")).trim().toUpperCase());
+        }
+        if (payload.get("seatCol") != null && !String.valueOf(payload.get("seatCol")).isBlank()) {
+            seat.setSeatCol(Integer.valueOf(String.valueOf(payload.get("seatCol"))));
+        }
+        Seat saved = seatRepository.save(seat);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật ghế thành công!", saved));
+    }
+
+    @GetMapping("/seat-types")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<SeatType>>> getSeatTypes() {
+        return ResponseEntity.ok(ApiResponse.success(seatTypeRepository.findAll()));
+    }
+
     @PostMapping("/halls/{hallId}/seats/generate")
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<Seat>>> generateSeats(@PathVariable Long hallId,
@@ -553,12 +586,17 @@ public class AdminController {
             role = User.UserRole.STAFF;
         }
         String rawPassword = String.valueOf(payload.get("password"));
+        Long cinemaId = null;
+        if (payload.get("cinemaId") != null && !String.valueOf(payload.get("cinemaId")).isBlank()) {
+            cinemaId = Long.valueOf(String.valueOf(payload.get("cinemaId")));
+        }
         User user = User.builder()
                 .fullName(String.valueOf(payload.get("fullName")))
                 .email(email)
                 .phone(payload.get("phone") != null ? String.valueOf(payload.get("phone")) : null)
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .role(role)
+                .cinemaId(cinemaId)
                 .status(User.UserStatus.ACTIVE)
                 .build();
         User saved = userRepository.save(user);
@@ -568,6 +606,7 @@ public class AdminController {
                 .email(saved.getEmail())
                 .phone(saved.getPhone())
                 .role(saved.getRole().name())
+                .cinemaId(saved.getCinemaId())
                 .status(saved.getStatus().name())
                 .createdAt(saved.getCreatedAt())
                 .build();
@@ -587,6 +626,14 @@ public class AdminController {
                 user.setRole(User.UserRole.valueOf(String.valueOf(payload.get("role")).toUpperCase()));
             } catch (IllegalArgumentException ignored) {}
         }
+        if (payload.containsKey("cinemaId")) {
+            Object rawCid = payload.get("cinemaId");
+            if (rawCid == null || String.valueOf(rawCid).isBlank()) {
+                user.setCinemaId(null);
+            } else {
+                user.setCinemaId(Long.valueOf(String.valueOf(rawCid)));
+            }
+        }
         User saved = userRepository.save(user);
         UserDto dto = UserDto.builder()
                 .id(saved.getId())
@@ -594,6 +641,7 @@ public class AdminController {
                 .email(saved.getEmail())
                 .phone(saved.getPhone())
                 .role(saved.getRole().name())
+                .cinemaId(saved.getCinemaId())
                 .status(saved.getStatus().name())
                 .createdAt(saved.getCreatedAt())
                 .build();
@@ -1101,5 +1149,92 @@ public class AdminController {
         response.put("totalPages", totalPages);
         response.put("currentPage", page);
         return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    // =========================================================================
+    // FOOD COMBO MANAGEMENT ENDPOINTS
+    // =========================================================================
+
+    @GetMapping("/combos")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<FoodCombo>>> getAdminCombos() {
+        List<FoodCombo> list = foodComboRepository.findAll();
+        list.sort((a, b) -> Long.compare(b.getId(), a.getId()));
+        return ResponseEntity.ok(ApiResponse.success(list));
+    }
+
+    @PostMapping("/combos")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<FoodCombo>> createCombo(@RequestBody Map<String, Object> payload) {
+        String name = payload.get("name") != null ? String.valueOf(payload.get("name")).trim() : "";
+        if (name.isEmpty()) throw new IllegalArgumentException("Tên combo không được để trống");
+        BigDecimal price = payload.get("price") != null && !String.valueOf(payload.get("price")).isBlank()
+                ? new BigDecimal(String.valueOf(payload.get("price"))) : BigDecimal.ZERO;
+        if (price.compareTo(BigDecimal.ZERO) < 0) throw new IllegalArgumentException("Giá combo không hợp lệ");
+        String category = payload.get("category") != null && !String.valueOf(payload.get("category")).isBlank()
+                ? String.valueOf(payload.get("category")).trim().toUpperCase() : "COMBO";
+
+        FoodCombo combo = FoodCombo.builder()
+                .name(name)
+                .description(payload.get("description") != null ? String.valueOf(payload.get("description")) : null)
+                .category(category)
+                .price(price)
+                .imageUrl(payload.get("imageUrl") != null ? String.valueOf(payload.get("imageUrl")) : null)
+                .isAvailable(payload.get("isAvailable") == null || Boolean.parseBoolean(String.valueOf(payload.get("isAvailable"))))
+                .status("active")
+                .build();
+        return ResponseEntity.ok(ApiResponse.success("Tạo combo bắp nước thành công!", foodComboRepository.save(combo)));
+    }
+
+    @PutMapping("/combos/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<FoodCombo>> updateCombo(@PathVariable Long id,
+                                                              @RequestBody Map<String, Object> payload) {
+        FoodCombo combo = foodComboRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Combo không tồn tại"));
+        if (payload.get("name") != null && !String.valueOf(payload.get("name")).isBlank()) {
+            combo.setName(String.valueOf(payload.get("name")).trim());
+        }
+        if (payload.containsKey("description")) {
+            combo.setDescription(payload.get("description") != null ? String.valueOf(payload.get("description")) : null);
+        }
+        if (payload.get("category") != null && !String.valueOf(payload.get("category")).isBlank()) {
+            combo.setCategory(String.valueOf(payload.get("category")).trim().toUpperCase());
+        }
+        if (payload.get("price") != null && !String.valueOf(payload.get("price")).isBlank()) {
+            BigDecimal price = new BigDecimal(String.valueOf(payload.get("price")));
+            if (price.compareTo(BigDecimal.ZERO) < 0) throw new IllegalArgumentException("Giá combo không hợp lệ");
+            combo.setPrice(price);
+        }
+        if (payload.containsKey("imageUrl")) {
+            combo.setImageUrl(payload.get("imageUrl") != null ? String.valueOf(payload.get("imageUrl")) : null);
+        }
+        if (payload.get("isAvailable") != null) {
+            combo.setIsAvailable(Boolean.parseBoolean(String.valueOf(payload.get("isAvailable"))));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật combo thành công!", foodComboRepository.save(combo)));
+    }
+
+    @PatchMapping("/combos/{id}/availability")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<FoodCombo>> toggleComboAvailability(@PathVariable Long id,
+                                                                          @RequestBody Map<String, Object> payload) {
+        FoodCombo combo = foodComboRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Combo không tồn tại"));
+        boolean available = payload.get("isAvailable") != null
+                ? Boolean.parseBoolean(String.valueOf(payload.get("isAvailable")))
+                : !Boolean.TRUE.equals(combo.getIsAvailable());
+        combo.setIsAvailable(available);
+        return ResponseEntity.ok(ApiResponse.success(
+                available ? "Đã bật bán combo!" : "Đã tắt combo (hết hàng)!", foodComboRepository.save(combo)));
+    }
+
+    @DeleteMapping("/combos/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteCombo(@PathVariable Long id) {
+        FoodCombo combo = foodComboRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Combo không tồn tại"));
+        foodComboRepository.delete(combo);
+        return ResponseEntity.ok(ApiResponse.success("Đã xóa combo!", null));
     }
 }

@@ -21,6 +21,7 @@ const MyCinemaPage = lazy(() => import('../pages/guest_customer/MyCinemaPage'));
 
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
 const ManageMediaLibraryPage = lazy(() => import('../pages/admin/ManageMediaLibraryPage'));
+const ManageCombosPage = lazy(() => import('../pages/admin/ManageCombosPage'));
 const staffPage = name => lazy(() => import('../pages/staff/StaffPages').then(module => ({ default: module[name] })));
 const adminPage = name => lazy(() => import('../pages/admin/AdminPages').then(module => ({ default: module[name] })));
 const StaffLoginPage = staffPage('StaffLoginPage');
@@ -124,6 +125,7 @@ export const AppRoutes = () => {
           <Route path="/admin/movies" element={<ManageMoviesPage />} />
           <Route path="/admin/showtimes" element={<ManageShowtimesPage />} />
           <Route path="/admin/cinemas" element={<ManageCinemasPage />} />
+          <Route path="/admin/combos" element={<ManageCombosPage />} />
           <Route path="/admin/media" element={<ManageMediaLibraryPage />} />
           <Route path="/admin/users" element={<ManageUsersPage />} />
           <Route path="/admin/promotions" element={<ManagePromotionsPage />} />

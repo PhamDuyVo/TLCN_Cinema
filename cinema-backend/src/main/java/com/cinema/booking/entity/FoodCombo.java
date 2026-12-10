@@ -24,6 +24,10 @@ public class FoodCombo {
     @Column(length = 255)
     private String description;
 
+    @Column(length = 50)
+    @Builder.Default
+    private String category = "COMBO";
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 

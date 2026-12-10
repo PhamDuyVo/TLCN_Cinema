@@ -530,6 +530,16 @@ export function ManageShowtimesPage() {
     } catch (err) { setError(errorMessage(err)); }
   }
 
+  async function deleteShowtime(row) {
+    if (!window.confirm(`Xóa vĩnh viễn suất chiếu "${row.movieTitle}" lúc ${formatDateTime(row.startTime)}?`)) return;
+    setError(''); setNotice('');
+    try {
+      await adminApi.deleteShowtime(row.id);
+      setRows(old => old.filter(r => r.id !== row.id));
+      setNotice('Đã xóa suất chiếu.');
+    } catch (err) { setError(errorMessage(err)); }
+  }
+
   // Status badge
   const statusBadge = (status) => {
     const map = { scheduled: 'bg-emerald-700 text-emerald-100', cancelled: 'bg-red-700 text-red-100', ongoing: 'bg-yellow-600 text-yellow-100', finished: 'bg-zinc-600 text-zinc-300' };
@@ -673,9 +683,17 @@ export function ManageShowtimesPage() {
                           title="Hủy suất chiếu"
                           disabled={row.status === 'cancelled' || row.status === 'finished' || row.status === 'ongoing'}
                           onClick={() => cancelShowtime(row)}
-                          className="flex items-center gap-1 bg-red-700 hover:bg-red-600 rounded-md px-2 py-1 text-xs disabled:opacity-30 disabled:cursor-not-allowed"
+                          className="flex items-center gap-1 bg-amber-700 hover:bg-amber-600 rounded-md px-2 py-1 text-xs disabled:opacity-30 disabled:cursor-not-allowed"
                         >
                           <X className="w-3.5 h-3.5" />Hủy
+                        </button>
+                        <button
+                          title="Xóa suất chiếu"
+                          disabled={row.status === 'ongoing'}
+                          onClick={() => deleteShowtime(row)}
+                          className="flex items-center gap-1 bg-red-700 hover:bg-red-600 rounded-md px-2 py-1 text-xs disabled:opacity-30 disabled:cursor-not-allowed"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />Xóa
                         </button>
                       </div>
                     </td>
@@ -698,7 +716,6 @@ const emptyGenerate = () => ({ rows: 8, cols: 10, defaultSeatTypeId: 1 });
 
 const HALL_TYPES = ['2D', '3D', 'IMAX', 'VIP', '4DX'];
 const SEAT_STATUS_ACTIVE = 'active';
-const SEAT_STATUS_MAINTENANCE = 'maintenance';
 
 function StatusBadge({ status }) {
   const isActive = status?.toLowerCase() === 'active';
@@ -735,12 +752,40 @@ export function ManageCinemasPage() {
 
   // --- seats state ---
   const [seats, setSeats] = useState([]);
+  const [seatTypes, setSeatTypes] = useState([]);
+  const [editingSeat, setEditingSeat] = useState(null);
+  const [seatEditSaving, setSeatEditSaving] = useState(false);
   const [seatLoading, setSeatLoading] = useState(false);
   const [seatError, setSeatError] = useState('');
   const [seatNotice, setSeatNotice] = useState('');
   const [genForm, setGenForm] = useState(null);
   const [genSaving, setGenSaving] = useState(false);
-  const [togglingId, setTogglingId] = useState(null);
+
+  useEffect(() => {
+    adminApi.getSeatTypes()
+      .then(({ data }) => setSeatTypes(Array.isArray(data) ? data : data?.data ?? []))
+      .catch(() => {});
+  }, []);
+
+  const saveSeatEdit = async (e) => {
+    e.preventDefault();
+    if (!editingSeat) return;
+    setSeatEditSaving(true); setSeatError(''); setSeatNotice('');
+    try {
+      const { data } = await adminApi.updateSeat(editingSeat.id, {
+        seatTypeId: Number(editingSeat.seatTypeId),
+        status: editingSeat.status,
+      });
+      const updated = data?.data ?? data;
+      setSeats((prev) => prev.map((s) => (s.id === editingSeat.id ? { ...s, ...updated } : s)));
+      setSeatNotice(`Đã cập nhật ghế ${editingSeat.label}.`);
+      setEditingSeat(null);
+    } catch (err) {
+      setSeatError(cinemaErr(err));
+    } finally {
+      setSeatEditSaving(false);
+    }
+  };
 
   // ---- fetch cinemas ----
   const fetchCinemas = async () => {
@@ -813,6 +858,16 @@ export function ManageCinemasPage() {
     } catch (e) { setCinemaError(cinemaErr(e)); }
   };
 
+  const deleteCinema = async (cinema) => {
+    if (!window.confirm(`Xóa vĩnh viễn rạp "${cinema.name}"? Lưu ý: không thể xóa nếu rạp đang có phòng chiếu/suất chiếu.`)) return;
+    setCinemaError(''); setCinemaNotice('');
+    try {
+      await adminApi.deleteCinema(cinema.id);
+      setCinemaNotice(`Đã xóa rạp "${cinema.name}".`);
+      await fetchCinemas();
+    } catch (e) { setCinemaError(cinemaErr(e)); }
+  };
+
   const goToHalls = (cinema) => {
     setSelectedCinema(cinema); setHalls([]); setHallForm(null); setHallError(''); setHallNotice('');
     setView('halls');
@@ -857,16 +912,6 @@ export function ManageCinemasPage() {
   };
 
   // ======= VIEW: SEATS =======
-  const toggleSeat = async (seat) => {
-    if (togglingId) return;
-    const next = seat.status?.toLowerCase() === SEAT_STATUS_ACTIVE ? SEAT_STATUS_MAINTENANCE : SEAT_STATUS_ACTIVE;
-    setTogglingId(seat.id); setSeatError(''); setSeatNotice('');
-    try {
-      await adminApi.updateSeatStatus(seat.id, next);
-      setSeats(prev => prev.map(s => s.id === seat.id ? { ...s, status: next } : s));
-    } catch (e) { setSeatError(cinemaErr(e)); } finally { setTogglingId(null); }
-  };
-
   const generateSeats = async (e) => {
     e.preventDefault(); setGenSaving(true); setSeatError(''); setSeatNotice('');
     try {
@@ -969,8 +1014,11 @@ export function ManageCinemasPage() {
                           .catch(() => setCinemaGallery([]));
                       }} className="text-blue-400 hover:text-blue-300 flex items-center gap-1 text-xs"><Pencil size={13} />Sửa</button>
                       <button onClick={() => goToHalls(c)} className="text-amber-400 hover:text-amber-300 flex items-center gap-1 text-xs"><Eye size={13} />Xem phòng</button>
-                      <button onClick={() => toggleCinemaStatus(c)} className={`flex items-center gap-1 text-xs ${c.status?.toLowerCase() === 'active' ? 'text-red-400 hover:text-red-300' : 'text-emerald-400 hover:text-emerald-300'}`}>
+                      <button onClick={() => toggleCinemaStatus(c)} className={`flex items-center gap-1 text-xs ${c.status?.toLowerCase() === 'active' ? 'text-amber-400 hover:text-amber-300' : 'text-emerald-400 hover:text-emerald-300'}`}>
                         {c.status?.toLowerCase() === 'active' ? <><Lock size={13} />Khóa</> : <><Unlock size={13} />Mở</>}
+                      </button>
+                      <button onClick={() => deleteCinema(c)} className="text-red-400 hover:text-red-300 flex items-center gap-1 text-xs">
+                        <Trash2 size={13} />Xóa
                       </button>
                     </div>
                   </td>
@@ -1127,11 +1175,56 @@ export function ManageCinemasPage() {
         <div className="space-y-4">
           {/* Legend */}
           <div className="flex items-center gap-4 text-xs flex-wrap">
-            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-emerald-600 inline-block" />Active</span>
-            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-zinc-600 inline-block" />Maintenance</span>
-            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded border border-blue-500 bg-blue-900/40 inline-block" />VIP</span>
-            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded border border-zinc-500 bg-zinc-800 inline-block" />Standard</span>
+            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-emerald-700 border border-emerald-500 inline-block" />Standard</span>
+            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-blue-700 border border-blue-500 inline-block" />VIP</span>
+            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-purple-700 border border-purple-500 inline-block" />Couple</span>
+            <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-zinc-700 border border-zinc-600 inline-block" />Bảo trì / Khóa</span>
+            <span className="text-zinc-400 italic ml-auto">Bấm vào từng ô ghế để đổi loại ghế hoặc trạng thái</span>
           </div>
+
+          {editingSeat && (
+            <form onSubmit={saveSeatEdit} className="bg-[#18181c] border border-red-500/40 rounded-xl p-4 flex flex-wrap items-end gap-4">
+              <div>
+                <span className="text-[11px] text-zinc-400 block">Đang sửa ghế</span>
+                <span className="text-base font-black text-white">{editingSeat.label}</span>
+              </div>
+              <label className="text-xs text-zinc-300">
+                Loại ghế
+                <select
+                  value={editingSeat.seatTypeId}
+                  onChange={(e) => setEditingSeat((prev) => ({ ...prev, seatTypeId: e.target.value }))}
+                  className="block mt-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                >
+                  {seatTypes.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.name} (+{formatCurrency(st.surcharge || st.priceExtra || 0)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs text-zinc-300">
+                Trạng thái
+                <select
+                  value={editingSeat.status}
+                  onChange={(e) => setEditingSeat((prev) => ({ ...prev, status: e.target.value }))}
+                  className="block mt-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                >
+                  <option value="active">Hoạt động (active)</option>
+                  <option value="maintenance">Bảo trì (maintenance)</option>
+                  <option value="broken">Hỏng (broken)</option>
+                </select>
+              </label>
+              <div className="flex gap-2 ml-auto">
+                <button type="submit" disabled={seatEditSaving} className="bg-red-600 hover:bg-red-500 text-white text-xs font-bold px-4 py-2 rounded-lg disabled:opacity-50 cursor-pointer">
+                  {seatEditSaving ? 'Đang lưu...' : 'Lưu ô ghế'}
+                </button>
+                <button type="button" onClick={() => setEditingSeat(null)} className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs px-3 py-2 rounded-lg cursor-pointer">
+                  Đóng
+                </button>
+              </div>
+            </form>
+          )}
+
           {/* Screen indicator */}
           <div className="text-center py-2 bg-zinc-800 rounded text-xs text-zinc-400 tracking-widest">── MÀN HÌNH ──</div>
           {/* Seat grid by row */}
@@ -1142,17 +1235,29 @@ export function ManageCinemasPage() {
                 <div className="flex gap-1 flex-wrap">
                   {seatsByRow[row].sort((a, b) => (a.seatCol ?? 0) - (b.seatCol ?? 0)).map(seat => {
                     const isActive = seat.status?.toLowerCase() === SEAT_STATUS_ACTIVE;
-                    const isVip = seat.seatType?.name?.toLowerCase().includes('vip');
+                    const typeName = seat.seatType?.name?.toLowerCase() || '';
+                    const isVip = typeName.includes('vip');
+                    const isCouple = typeName.includes('couple') || typeName.includes('đôi');
                     const label = (seat.seatRow ?? row) + (seat.seatCol ?? '');
+                    const isSelected = editingSeat?.id === seat.id;
                     return (
                       <button
                         key={seat.id}
                         title={`${label} · ${seat.seatType?.name ?? 'Standard'} · ${seat.status}`}
-                        disabled={togglingId === seat.id}
-                        onClick={() => toggleSeat(seat)}
-                        className={`w-9 h-9 rounded text-[10px] font-mono font-bold border transition-colors disabled:opacity-50
+                        onClick={() => setEditingSeat({
+                          id: seat.id,
+                          label,
+                          seatTypeId: seat.seatType?.id || seatTypes[0]?.id || 1,
+                          status: (seat.status || 'active').toLowerCase(),
+                        })}
+                        className={`w-9 h-9 rounded text-[10px] font-mono font-bold border transition-all disabled:opacity-50 cursor-pointer
+                          ${isSelected ? 'ring-2 ring-amber-400 scale-105' : ''}
                           ${isActive
-                            ? isVip ? 'bg-blue-700 border-blue-500 text-white hover:bg-blue-600' : 'bg-emerald-700 border-emerald-500 text-white hover:bg-emerald-600'
+                            ? isCouple
+                              ? 'bg-purple-700 border-purple-500 text-white hover:bg-purple-600'
+                              : isVip
+                                ? 'bg-blue-700 border-blue-500 text-white hover:bg-blue-600'
+                                : 'bg-emerald-700 border-emerald-500 text-white hover:bg-emerald-600'
                             : 'bg-zinc-700 border-zinc-600 text-zinc-400 hover:bg-zinc-600'
                           }`}
                       >
@@ -1172,7 +1277,7 @@ export function ManageCinemasPage() {
   return null;
 }
 
-const emptyUserForm = () => ({ fullName: '', email: '', phone: '', password: '', role: 'STAFF' });
+const emptyUserForm = () => ({ fullName: '', email: '', phone: '', password: '', role: 'STAFF', cinemaId: '' });
 const userError = (e) => e.response?.data?.message || e.response?.data?.error?.message || e.message || 'Không thể thực hiện thao tác';
 
 const ROLE_BADGE = {
@@ -1188,6 +1293,8 @@ const STATUS_BADGE = {
 
 export const ManageUsersPage = () => {
   const [users, setUsers] = useState([]);
+  const [cinemas, setCinemas] = useState([]);
+  const [editingUser, setEditingUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1200,13 +1307,43 @@ export const ManageUsersPage = () => {
 
   const loadUsers = () => {
     setLoading(true); setError('');
-    adminApi.getUsers()
-      .then(({ data }) => setUsers(data))
+    Promise.all([adminApi.getUsers(), adminApi.getCinemas().catch(() => ({ data: [] }))])
+      .then(([uRes, cRes]) => {
+        setUsers(Array.isArray(uRes.data) ? uRes.data : uRes.data?.data ?? []);
+        setCinemas(Array.isArray(cRes.data) ? cRes.data : cRes.data?.data ?? []);
+      })
       .catch((e) => setError(userError(e)))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadUsers(); }, []);
+
+  const cinemaNameOf = (cid) => {
+    if (!cid) return '—';
+    const found = cinemas.find((c) => Number(c.id) === Number(cid));
+    return found ? found.name : `Rạp #${cid}`;
+  };
+
+  const saveEditUser = async (e) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      await adminApi.updateUser(editingUser.id, {
+        fullName: editingUser.fullName,
+        phone: editingUser.phone,
+        role: editingUser.role,
+        cinemaId: editingUser.cinemaId ? Number(editingUser.cinemaId) : null,
+      });
+      setNotice(`Đã cập nhật tài khoản "${editingUser.fullName || editingUser.email}".`);
+      setEditingUser(null);
+      loadUsers();
+    } catch (err) {
+      setError(userError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const filtered = users.filter((u) => {
     const q = search.toLowerCase();
@@ -1230,13 +1367,20 @@ export const ManageUsersPage = () => {
 
   const submitForm = async (e) => {
     e.preventDefault(); setFormError('');
-    const { fullName, email, phone, password, role } = form;
+    const { fullName, email, phone, password, role, cinemaId } = form;
     if (!fullName.trim() || !email.trim() || !phone.trim() || !password.trim()) {
       setFormError('Vui lòng điền đầy đủ các trường bắt buộc.'); return;
     }
     setSaving(true);
     try {
-      await adminApi.createUser({ fullName, email, phone, password, role });
+      await adminApi.createUser({
+        fullName,
+        email,
+        phone,
+        password,
+        role,
+        cinemaId: cinemaId ? Number(cinemaId) : null,
+      });
       setNotice('Đã tạo tài khoản nhân viên thành công.');
       setShowForm(false); setForm(emptyUserForm());
       loadUsers();
@@ -1292,6 +1436,15 @@ export const ManageUsersPage = () => {
                 <option value="ADMIN">ADMIN</option>
               </select>
             </label>
+            <label className="text-sm">
+              Gán cụm rạp (dành cho STAFF)
+              <select value={form.cinemaId} onChange={(e) => setForm({ ...form, cinemaId: e.target.value })} className={inputCls}>
+                <option value="">-- Không gán rạp --</option>
+                {cinemas.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </label>
           </fieldset>
           {formError && <p role="alert" className="text-red-400 text-sm">{formError}</p>}
           <div className="flex gap-3">
@@ -1334,7 +1487,7 @@ export const ManageUsersPage = () => {
           <table className="w-full text-left text-sm">
             <thead className="bg-[#141414] border border-zinc-800">
               <tr>
-                {['STT', 'Họ tên', 'Email', 'SĐT', 'Vai trò', 'Trạng thái', 'Ngày tạo', 'Hành động'].map((h) => (
+                {['STT', 'Họ tên', 'Email', 'SĐT', 'Vai trò', 'Cụm rạp', 'Trạng thái', 'Ngày tạo', 'Hành động'].map((h) => (
                   <th key={h} className="p-3 text-zinc-400 font-semibold whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -1351,6 +1504,7 @@ export const ManageUsersPage = () => {
                       {user.role}
                     </span>
                   </td>
+                  <td className="p-3 text-zinc-300 text-xs">{cinemaNameOf(user.cinemaId)}</td>
                   <td className="p-3">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_BADGE[user.status] || 'bg-zinc-700 text-zinc-100'}`}>
                       {user.status === 'ACTIVE' ? 'Hoạt động' : user.status === 'LOCKED' ? 'Đã khóa' : user.status}
@@ -1358,29 +1512,109 @@ export const ManageUsersPage = () => {
                   </td>
                   <td className="p-3 text-zinc-400 whitespace-nowrap">{formatDate(user.createdAt)}</td>
                   <td className="p-3">
-                    <button
-                      disabled={saving}
-                      onClick={() => toggleStatus(user)}
-                      className={`rounded-lg px-3 py-1 text-xs font-medium disabled:opacity-50 ${
-                        user.status === 'ACTIVE'
-                          ? 'bg-red-600 hover:bg-red-700'
-                          : 'bg-emerald-700 hover:bg-emerald-600'
-                      }`}
-                    >
-                      {user.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        disabled={saving}
+                        onClick={() => setEditingUser({
+                          id: user.id,
+                          fullName: user.fullName || '',
+                          email: user.email || '',
+                          phone: user.phone || '',
+                          role: user.role || 'CUSTOMER',
+                          cinemaId: user.cinemaId ? String(user.cinemaId) : '',
+                        })}
+                        className="rounded-lg px-2.5 py-1 text-xs font-medium bg-zinc-700 hover:bg-zinc-600 text-zinc-100 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Pencil size={12} /> Sửa / Gán rạp
+                      </button>
+                      <button
+                        disabled={saving}
+                        onClick={() => toggleStatus(user)}
+                        className={`rounded-lg px-3 py-1 text-xs font-medium disabled:opacity-50 cursor-pointer ${
+                          user.status === 'ACTIVE'
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-emerald-700 hover:bg-emerald-600'
+                        }`}
+                      >
+                        {user.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
               {!filtered.length && (
                 <tr>
-                  <td colSpan="8" className="p-6 text-zinc-400 text-center">
+                  <td colSpan="9" className="p-6 text-zinc-400 text-center">
                     {users.length ? 'Không tìm thấy người dùng phù hợp.' : 'Chưa có người dùng.'}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Edit User / Assign Cinema Modal */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={saveEditUser} className="w-full max-w-md bg-[#141418] border border-zinc-800 rounded-2xl p-6 space-y-4">
+            <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
+              <h2 className="font-bold text-base text-white">Sửa tài khoản & Gán cụm rạp</h2>
+              <button type="button" onClick={() => setEditingUser(null)} className="text-zinc-400 hover:text-white"><X size={18} /></button>
+            </div>
+            <div className="space-y-3">
+              <label className="block text-xs text-zinc-400">
+                Họ tên
+                <input
+                  type="text"
+                  required
+                  value={editingUser.fullName}
+                  onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
+                  className={inputCls}
+                />
+              </label>
+              <label className="block text-xs text-zinc-400">
+                Số điện thoại
+                <input
+                  type="tel"
+                  value={editingUser.phone}
+                  onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
+                  className={inputCls}
+                />
+              </label>
+              <label className="block text-xs text-zinc-400">
+                Vai trò
+                <select
+                  value={editingUser.role}
+                  onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="CUSTOMER">CUSTOMER</option>
+                  <option value="STAFF">STAFF</option>
+                  <option value="ADMIN">ADMIN</option>
+                </select>
+              </label>
+              <label className="block text-xs text-zinc-400">
+                Cụm rạp phụ trách (cho STAFF)
+                <select
+                  value={editingUser.cinemaId}
+                  onChange={(e) => setEditingUser({ ...editingUser, cinemaId: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="">-- Không gán rạp --</option>
+                  {cinemas.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-800">
+              <button type="button" onClick={() => setEditingUser(null)} className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 cursor-pointer">Hủy</button>
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer">
+                {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
