@@ -365,58 +365,75 @@ function BookingSession({ showtimeId }) {
 
                       {/* Seat Grid */}
                       <div className="space-y-2.5">
-                        {Object.entries(rows)
-                          .sort(([a], [b]) => a.localeCompare(b))
-                          .map(([row, seats]) => (
-                            <div key={row} className="flex gap-2.5 items-center justify-center">
-                              <span className="w-6 text-center text-xs font-mono-code font-medium text-[#71717A]">
-                                {row}
-                              </span>
-                              <div
-                                className="grid gap-2"
-                                style={{
-                                  gridTemplateColumns: `repeat(${Math.max(
-                                    ...map.seats.map((s) => s.layoutCol ?? s.seatCol)
-                                  )}, 2.1rem)`,
-                                }}
-                              >
-                                {seats.map((seat) => {
-                                  const isSelected = own.includes(seat.id);
-                                  const selectable = canSelectSeat(seat, selectableOwnIds);
-                                  const isVip = seat.seatType?.toUpperCase() === 'VIP';
-                                  const isCouple = seat.seatType?.toUpperCase() === 'COUPLE';
+                        {(() => {
+                          const aisleRowSet = new Set(
+                            (map?.aisleRows || '')
+                              .split(/[,;\s]+/)
+                              .map((s) => s.trim().toUpperCase())
+                              .filter(Boolean)
+                          );
+                          return Object.entries(rows)
+                            .sort(([a], [b]) => a.localeCompare(b))
+                            .map(([row, seats]) => (
+                              <div key={row}>
+                                <div className="flex gap-2.5 items-center justify-center">
+                                  <span className="w-6 text-center text-xs font-mono-code font-medium text-[#71717A]">
+                                    {row}
+                                  </span>
+                                  <div
+                                    className="grid gap-2"
+                                    style={{
+                                      gridTemplateColumns: `repeat(${Math.max(
+                                        ...map.seats.map((s) => s.layoutCol ?? s.seatCol)
+                                      )}, 2.1rem)`,
+                                    }}
+                                  >
+                                    {seats.map((seat) => {
+                                      const isSelected = own.includes(seat.id);
+                                      const selectable = canSelectSeat(seat, selectableOwnIds);
+                                      const isVip = seat.seatType?.toUpperCase() === 'VIP';
+                                      const isCouple = seat.seatType?.toUpperCase() === 'COUPLE';
 
-                                  return (
-                                    <button
-                                      key={seat.id}
-                                      type="button"
-                                      style={{ gridColumn: seat.layoutCol ?? seat.seatCol }}
-                                      title={`${seat.seatNumber} · ${seat.seatType} · ${formatCurrency(
-                                        seat.finalPrice
-                                      )} · ${seat.status}`}
-                                      aria-label={`Ghế ${seat.seatNumber}`}
-                                      aria-pressed={isSelected}
-                                      disabled={busy || !online || !selectable}
-                                      onClick={() => toggle(seat)}
-                                      className={`h-8 rounded-lg border text-xs font-mono-code font-semibold transition-transform active:scale-95 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed ${
-                                        isSelected
-                                          ? 'bg-[#D71932] border-[#D71932] text-white'
-                                          : !selectable
-                                          ? 'bg-[#09090B] border-white/5 text-zinc-700'
-                                          : isVip
-                                          ? 'bg-[#1E1914] border-amber-500/40 text-amber-200 hover:border-amber-400'
-                                          : isCouple
-                                          ? 'bg-[#1D151B] border-rose-400/40 text-rose-200 hover:border-rose-300'
-                                          : 'bg-[#17171C] border-white/12 text-[#F5F3EF] hover:border-white/40'
-                                      }`}
-                                    >
-                                      {seat.seatCol}
-                                    </button>
-                                  );
-                                })}
+                                      return (
+                                        <button
+                                          key={seat.id}
+                                          type="button"
+                                          style={{ gridColumn: seat.layoutCol ?? seat.seatCol }}
+                                          title={`${seat.seatNumber} · ${seat.seatType} · ${formatCurrency(
+                                            seat.finalPrice
+                                          )} · ${seat.status}`}
+                                          aria-label={`Ghế ${seat.seatNumber}`}
+                                          aria-pressed={isSelected}
+                                          disabled={busy || expired || !online || !selectable}
+                                          onClick={() => toggle(seat)}
+                                          className={`h-8 rounded-lg border text-xs font-mono-code font-semibold transition-transform active:scale-95 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed ${
+                                            isSelected
+                                              ? 'bg-[#D71932] border-[#D71932] text-white'
+                                              : !selectable
+                                              ? 'bg-[#09090B] border-white/5 text-zinc-700'
+                                              : isVip
+                                              ? 'bg-[#1E1914] border-amber-500/40 text-amber-200 hover:border-amber-400'
+                                              : isCouple
+                                              ? 'bg-[#1D151B] border-rose-400/40 text-rose-200 hover:border-rose-300'
+                                              : 'bg-[#17171C] border-white/12 text-[#F5F3EF] hover:border-white/40'
+                                          }`}
+                                        >
+                                          {seat.seatCol}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                                {aisleRowSet.has(row.toUpperCase()) && (
+                                  <div className="my-3 flex items-center justify-center gap-3 text-[10px] font-mono-code uppercase tracking-[0.2em] text-[#71717A]">
+                                    <span className="h-px w-16 bg-white/10" />
+                                    <span>Lối đi ngang</span>
+                                    <span className="h-px w-16 bg-white/10" />
+                                  </div>
+                                )}
                               </div>
-                            </div>
-                          ))}
+                            ));
+                        })()}
                       </div>
                     </div>
                   </div>

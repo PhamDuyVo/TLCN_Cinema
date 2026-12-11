@@ -84,6 +84,8 @@ public class ShowtimeService {
         return ShowtimeSeatsDto.builder()
                 .showtime(mapToShowtimeDto(showtime))
                 .seats(seatDtos)
+                .aisleRows(showtime.getHall() != null ? showtime.getHall().getAisleRows() : null)
+                .aisleCols(showtime.getHall() != null ? showtime.getHall().getAisleCols() : null)
                 .build();
     }
 

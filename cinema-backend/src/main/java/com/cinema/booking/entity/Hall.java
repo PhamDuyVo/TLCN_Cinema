@@ -33,4 +33,10 @@ public class Hall {
     @Column(length = 20)
     @Builder.Default
     private String status = "active";
+
+    @Column(name = "aisle_rows", length = 100)
+    private String aisleRows;
+
+    @Column(name = "aisle_cols", length = 100)
+    private String aisleCols;
 }
