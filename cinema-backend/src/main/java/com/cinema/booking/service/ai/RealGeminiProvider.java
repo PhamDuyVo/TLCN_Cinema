@@ -28,7 +28,7 @@ public class RealGeminiProvider implements AiProvider {
     @Value("${app.ai.gemini.api-key:}")
     private String apiKey;
 
-    @Value("${app.ai.gemini.model:gemini-2.0-flash}")
+    @Value("${app.ai.gemini.model:gemini-3.5-flash-lite}")
     private String model;
 
     @Value("${app.ai.gemini.base-url:https://generativelanguage.googleapis.com/v1beta}")

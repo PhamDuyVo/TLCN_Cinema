@@ -451,16 +451,22 @@ public class AdminController {
         List<Seat> existing = seatRepository.findByHallIdOrderBySeatRowAscSeatColAsc(hallId);
         seatRepository.deleteAll(existing);
 
+        String aisleRows = payload.get("aisleRows") != null ? String.valueOf(payload.get("aisleRows")).trim().toUpperCase() : "";
+        String aisleCols = payload.get("aisleCols") != null ? String.valueOf(payload.get("aisleCols")).trim() : "";
+        List<Integer> aisleColList = parseAisleCols(aisleCols);
+
         List<Seat> generated = new ArrayList<>();
         for (int r = 0; r < rows; r++) {
             String rowLabel = String.valueOf((char) ('A' + r));
             for (int c = 1; c <= cols; c++) {
+                int colVal = c;
+                int offset = (int) aisleColList.stream().filter(a -> a < colVal).count();
                 Seat seat = Seat.builder()
                         .hallId(hallId)
                         .seatType(seatType)
                         .seatRow(rowLabel)
                         .seatCol(c)
-                        .layoutCol(c)
+                        .layoutCol(c + offset)
                         .status("active")
                         .build();
                 generated.add(seat);
@@ -468,13 +474,57 @@ public class AdminController {
         }
         List<Seat> saved = seatRepository.saveAll(generated);
 
-        // Update hall totalSeats
+        // Update hall totalSeats & aisle configuration
         hallRepository.findById(hallId).ifPresent(hall -> {
             hall.setTotalSeats(saved.size());
+            hall.setAisleRows(aisleRows.isEmpty() ? null : aisleRows);
+            hall.setAisleCols(aisleCols.isEmpty() ? null : aisleCols);
             hallRepository.save(hall);
         });
 
         return ResponseEntity.ok(ApiResponse.success("Tạo ghế tự động thành công!", saved));
+    }
+
+    @PatchMapping("/halls/{hallId}/aisles")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateHallAisles(@PathVariable Long hallId,
+                                                                              @RequestBody Map<String, Object> payload) {
+        Hall hall = hallRepository.findById(hallId)
+                .orElseThrow(() -> new IllegalArgumentException("Phòng chiếu không tồn tại"));
+        String aisleRows = payload.get("aisleRows") != null ? String.valueOf(payload.get("aisleRows")).trim().toUpperCase() : "";
+        String aisleCols = payload.get("aisleCols") != null ? String.valueOf(payload.get("aisleCols")).trim() : "";
+        hall.setAisleRows(aisleRows.isEmpty() ? null : aisleRows);
+        hall.setAisleCols(aisleCols.isEmpty() ? null : aisleCols);
+        hallRepository.save(hall);
+
+        List<Integer> aisleColList = parseAisleCols(aisleCols);
+        List<Seat> seats = seatRepository.findByHallIdOrderBySeatRowAscSeatColAsc(hallId);
+        for (Seat seat : seats) {
+            int col = seat.getSeatCol() != null ? seat.getSeatCol() : 1;
+            int offset = (int) aisleColList.stream().filter(a -> a < col).count();
+            seat.setLayoutCol(col + offset);
+        }
+        List<Seat> savedSeats = seatRepository.saveAll(seats);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("hall", hall);
+        res.put("seats", savedSeats);
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật lối đi ngang/dọc thành công!", res));
+    }
+
+    private List<Integer> parseAisleCols(String aisleCols) {
+        if (aisleCols == null || aisleCols.isBlank()) return Collections.emptyList();
+        return Arrays.stream(aisleCols.split("[,;\\s]+"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(s -> {
+                    try { return Integer.parseInt(s); } catch (NumberFormatException e) { return null; }
+                })
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
     }
 
     // ==================== SHOWTIMES (extended) ====================
@@ -758,6 +808,8 @@ public class AdminController {
         Promotion promo = Promotion.builder()
                 .code(code)
                 .description(payload.get("description") != null ? String.valueOf(payload.get("description")) : "")
+                .imageUrl(payload.get("imageUrl") != null && !String.valueOf(payload.get("imageUrl")).isBlank()
+                        ? String.valueOf(payload.get("imageUrl")).trim() : null)
                 .discountType(discountType)
                 .discountValue(discountValue)
                 .minOrderAmount(minOrderAmount)
@@ -787,6 +839,10 @@ public class AdminController {
         }
         if (payload.containsKey("description")) {
             promo.setDescription(payload.get("description") != null ? String.valueOf(payload.get("description")) : "");
+        }
+        if (payload.containsKey("imageUrl")) {
+            Object img = payload.get("imageUrl");
+            promo.setImageUrl(img != null && !String.valueOf(img).isBlank() ? String.valueOf(img).trim() : null);
         }
         if (payload.containsKey("discountType") && payload.get("discountType") != null) {
             promo.setDiscountType(String.valueOf(payload.get("discountType")));
