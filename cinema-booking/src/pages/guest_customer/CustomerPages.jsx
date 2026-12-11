@@ -59,14 +59,33 @@ export function TicketHistoryPage() {
     }
   }
 
+  async function handlePayWithVnPay(booking) {
+    if (payingCode) return;
+    setPayingCode(booking.bookingCode);
+    try {
+      const createVnPayFn = bookingApi.createVnPayUrl || paymentApi.createVnPayUrl;
+      const res = dataOf(await createVnPayFn(booking.bookingCode));
+      if (res?.paymentUrl) {
+        window.location.href = res.paymentUrl;
+      } else {
+        alert('Không thể tạo liên kết thanh toán VNPay.');
+      }
+    } catch (e) {
+      alert('Lỗi thanh toán VNPay: ' + errorMessage(e));
+    } finally {
+      setPayingCode(null);
+    }
+  }
+
   async function handleCancel(booking) {
     if (cancellingCode) return;
     const isPaid = booking.status === 'PAID';
-    const isPayPal = booking.paymentMethod === 'PAYPAL';
+    const isOnline = ['PAYPAL', 'VNPAY'].includes(booking.paymentMethod);
+    const gatewayLabel = booking.paymentMethod === 'VNPAY' ? 'VNPay' : 'PayPal';
 
     const msg =
-      isPaid && isPayPal
-        ? `Xác nhận hủy vé đơn ${booking.bookingCode}?\nKhoản tiền đã thanh toán sẽ được HOÀN TRẢ trực tiếp vào tài khoản PayPal của bạn.`
+      isPaid && isOnline
+        ? `Xác nhận hủy vé đơn ${booking.bookingCode}?\nKhoản tiền đã thanh toán sẽ được HOÀN TRẢ qua ${gatewayLabel}.`
         : `Xác nhận hủy đặt chỗ đơn ${booking.bookingCode}?`;
 
     if (!window.confirm(msg)) return;
@@ -78,8 +97,8 @@ export function TicketHistoryPage() {
     try {
       await bookingApi.cancelBooking(booking.bookingCode);
       setActionSuccess(
-        isPaid && isPayPal
-          ? `Hủy vé & hoàn tiền PayPal thành công cho đơn ${booking.bookingCode}.`
+        isPaid && isOnline
+          ? `Hủy vé & hoàn tiền ${gatewayLabel} thành công cho đơn ${booking.bookingCode}.`
           : `Hủy đơn ${booking.bookingCode} thành công.`
       );
       setRetry((v) => v + 1);
@@ -161,7 +180,11 @@ export function TicketHistoryPage() {
                         </span>
                         <span className="text-xs text-[#71717A]">·</span>
                         <span className="text-xs text-[#A1A1AA]">
-                          {booking.paymentMethod === 'PAYPAL' ? 'PayPal' : 'Tại quầy'}
+                          {booking.paymentMethod === 'PAYPAL'
+                            ? 'PayPal'
+                            : booking.paymentMethod === 'VNPAY'
+                            ? 'VNPay'
+                            : 'Tại quầy'}
                         </span>
                       </div>
                       <h2 className="text-lg sm:text-xl font-bold text-[#F5F3EF]">{booking.movieTitle}</h2>
@@ -211,16 +234,26 @@ export function TicketHistoryPage() {
                         Xem chi tiết vé điện tử
                       </Link>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {isPending && (
-                          <button
-                            type="button"
-                            disabled={payingCode === booking.bookingCode}
-                            onClick={() => handlePayWithPayPal(booking)}
-                            className="bg-[#0070BA] hover:bg-[#005ea6] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-40"
-                          >
-                            {payingCode === booking.bookingCode ? 'Đang kết nối…' : 'Thanh toán PayPal'}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={payingCode === booking.bookingCode}
+                              onClick={() => handlePayWithVnPay(booking)}
+                              className="bg-[#005BAA] hover:bg-[#004a8c] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-40"
+                            >
+                              {payingCode === booking.bookingCode ? 'Đang kết nối…' : 'Thanh toán VNPay'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={payingCode === booking.bookingCode}
+                              onClick={() => handlePayWithPayPal(booking)}
+                              className="bg-[#0070BA] hover:bg-[#005ea6] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-40"
+                            >
+                              {payingCode === booking.bookingCode ? 'Đang kết nối…' : 'Thanh toán PayPal'}
+                            </button>
+                          </>
                         )}
 
                         {!isCancelled && (
@@ -232,7 +265,7 @@ export function TicketHistoryPage() {
                           >
                             {cancellingCode === booking.bookingCode
                               ? 'Đang hủy…'
-                              : isPaid && booking.paymentMethod === 'PAYPAL'
+                              : isPaid && ['PAYPAL', 'VNPAY'].includes(booking.paymentMethod)
                               ? 'Hủy vé & Hoàn tiền'
                               : 'Hủy đặt vé'}
                           </button>

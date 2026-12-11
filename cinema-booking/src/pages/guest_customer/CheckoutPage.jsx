@@ -13,7 +13,7 @@ import {
   safeUrl,
 } from '../../utils/booking';
 import { formatCurrency, formatDateTime } from '../../utils/format';
-import { CreditCard, Store, ShieldCheck, Tag, Check } from 'lucide-react';
+import { CreditCard, Store, ShieldCheck, Tag, Check, Wallet } from 'lucide-react';
 
 export default function CheckoutPage() {
   const [params] = useSearchParams();
@@ -231,6 +231,26 @@ function CheckoutSession({ showtimeId }) {
         }
 
         throw new Error('Chưa thể lấy liên kết thanh toán PayPal. Vui lòng kiểm tra lại kết nối hoặc tài khoản PayPal.');
+      }
+
+      if (paymentMethod === 'VNPAY') {
+        let vnpUrl = booking.paymentUrl;
+        if (!vnpUrl) {
+          try {
+            const createVnPayFn = bookingApi.createVnPayUrl || paymentApi.createVnPayUrl;
+            const vnpRes = dataOf(await createVnPayFn(booking.bookingCode));
+            vnpUrl = vnpRes?.paymentUrl;
+          } catch (vnpErr) {
+            console.error('Lỗi khi gọi createVnPayUrl fallback:', vnpErr);
+          }
+        }
+
+        if (vnpUrl) {
+          window.location.href = vnpUrl;
+          return;
+        }
+
+        throw new Error('Chưa thể lấy liên kết thanh toán VNPay. Vui lòng kiểm tra cấu hình VNPAY_TMN_CODE và VNPAY_HASH_SECRET.');
       }
 
       navigate(
@@ -554,6 +574,37 @@ function CheckoutSession({ showtimeId }) {
 
                   <label
                     className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition ${
+                      paymentMethod === 'VNPAY'
+                        ? 'bg-[#17171C] border-[#D71932]'
+                        : 'bg-[#17171C]/50 border-white/8 hover:border-white/20'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="VNPAY"
+                      checked={paymentMethod === 'VNPAY'}
+                      onChange={() => setPaymentMethod('VNPAY')}
+                      className="mt-1 accent-[#D71932]"
+                    />
+                    <div className="flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Wallet className="w-4 h-4 text-blue-400" />
+                        <span className="font-semibold text-sm text-[#F5F3EF]">
+                          Thanh toán trực tuyến VNPay
+                        </span>
+                        <span className="text-[10px] bg-blue-950 text-blue-300 border border-blue-800 px-2 py-0.5 rounded">
+                          Sandbox · VND
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#A1A1AA] mt-1.5 leading-relaxed">
+                        Thanh toán trực tiếp bằng VND qua thẻ ATM nội địa, VNPay-QR hoặc thẻ quốc tế.
+                      </p>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition ${
                       paymentMethod === 'PAY_AT_COUNTER'
                         ? 'bg-[#17171C] border-[#D71932]'
                         : 'bg-[#17171C]/50 border-white/8 hover:border-white/20'
@@ -652,6 +703,8 @@ function CheckoutSession({ showtimeId }) {
                   ? 'ĐANG XỬ LÝ…'
                   : paymentMethod === 'PAYPAL'
                   ? `THANH TOÁN PAYPAL ($${estimatedUsd})`
+                  : paymentMethod === 'VNPAY'
+                  ? `THANH TOÁN VNPAY (${currentQuote ? formatCurrency(currentQuote.finalAmount) : ''})`
                   : 'XÁC NHẬN ĐẶT VÉ'}
               </button>
               <button

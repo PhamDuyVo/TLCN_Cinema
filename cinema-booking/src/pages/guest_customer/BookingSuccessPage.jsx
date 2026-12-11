@@ -11,6 +11,8 @@ export default function BookingSuccessPage() {
   const [params] = useSearchParams();
   const code = params.get('bookingCode');
   const paypalToken = params.get('token');
+  const paymentStatus = params.get('paymentStatus');
+  const paymentMessage = params.get('paymentMessage');
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState('');
   const [paying, setPaying] = useState(false);
@@ -77,11 +79,30 @@ export default function BookingSuccessPage() {
     }
   }
 
+  async function handlePayWithVnPay() {
+    if (!current?.bookingCode || paying) return;
+    setPaying(true);
+    try {
+      const createVnPayFn = bookingApi.createVnPayUrl || paymentApi.createVnPayUrl;
+      const res = dataOf(await createVnPayFn(current.bookingCode));
+      if (res?.paymentUrl) {
+        window.location.href = res.paymentUrl;
+      } else {
+        alert('Không thể tạo liên kết thanh toán VNPay. Vui lòng thử lại sau.');
+      }
+    } catch (e) {
+      alert('Lỗi tạo thanh toán VNPay: ' + errorMessage(e));
+    } finally {
+      setPaying(false);
+    }
+  }
+
   async function handleCancelBooking() {
     if (!current?.bookingCode || cancelling) return;
-    const isPaid = paid && current.paymentMethod === 'PAYPAL';
-    const confirmMsg = isPaid
-      ? `Bạn có chắc chắn muốn hủy đơn vé ${current.bookingCode}?\nSố tiền sẽ được tự động HOÀN TRẢ về tài khoản PayPal của bạn.`
+    const isPaidOnline = paid && ['PAYPAL', 'VNPAY'].includes(current.paymentMethod);
+    const gatewayLabel = current.paymentMethod === 'VNPAY' ? 'VNPay' : 'PayPal';
+    const confirmMsg = isPaidOnline
+      ? `Bạn có chắc chắn muốn hủy đơn vé ${current.bookingCode}?\nSố tiền sẽ được tự động HOÀN TRẢ qua ${gatewayLabel}.`
       : `Bạn có chắc chắn muốn hủy đơn đặt chỗ ${current.bookingCode}?`;
 
     if (!window.confirm(confirmMsg)) return;
@@ -90,7 +111,7 @@ export default function BookingSuccessPage() {
     try {
       const updated = dataOf(await bookingApi.cancelBooking(current.bookingCode));
       setBooking(updated);
-      alert(isPaid ? 'Hủy vé và hoàn tiền qua PayPal thành công!' : 'Đã hủy đơn đặt vé thành công!');
+      alert(isPaidOnline ? `Hủy vé và hoàn tiền qua ${gatewayLabel} thành công!` : 'Đã hủy đơn đặt vé thành công!');
     } catch (e) {
       alert('Không thể hủy vé: ' + errorMessage(e));
     } finally {
@@ -135,20 +156,32 @@ export default function BookingSuccessPage() {
                   : 'TRẠNG THÁI ĐẶT VÉ'}
               </h1>
 
+              {reserved && paymentStatus && ['FAILED', 'INVALID_SIGNATURE'].includes(paymentStatus.toUpperCase()) && (
+                <p role="alert" className="text-red-300 mt-2.5 text-xs bg-red-950/50 border border-red-800/70 p-2.5 rounded-lg">
+                  {paymentMessage || 'Giao dịch thanh toán trực tuyến chưa hoàn tất. Bạn có thể thử thanh toán lại bên dưới.'}
+                </p>
+              )}
               {reserved && (
                 <p className="text-amber-300 mt-2.5 text-sm font-medium">
-                  Chưa thanh toán — vui lòng thanh toán tại quầy rạp.
+                  Chưa thanh toán — vui lòng thanh toán trực tuyến hoặc tại quầy rạp.
                 </p>
               )}
               {paid && (
                 <p className="text-emerald-400 mt-2 text-xs font-medium">
-                  Thanh toán thành công qua {current.paymentMethod === 'PAYPAL' ? 'PayPal Sandbox' : current.paymentMethod}. Vé điện tử đã sẵn sàng.
+                  Thanh toán thành công qua{' '}
+                  {current.paymentMethod === 'PAYPAL'
+                    ? 'PayPal Sandbox'
+                    : current.paymentMethod === 'VNPAY'
+                    ? 'VNPay Sandbox'
+                    : current.paymentMethod}. Vé điện tử đã sẵn sàng.
                 </p>
               )}
               {cancelled && (
                 <p className="text-[#A1A1AA] mt-2 text-xs font-medium">
                   {current.paymentMethod === 'PAYPAL'
                     ? 'Khoản tiền đã được hoàn trả về tài khoản PayPal.'
+                    : current.paymentMethod === 'VNPAY'
+                    ? 'Khoản tiền đã được hoàn trả qua cổng VNPay.'
                     : 'Đơn đặt chỗ đã được giải phóng.'}
                 </p>
               )}
@@ -161,7 +194,11 @@ export default function BookingSuccessPage() {
                   {current.bookingCode}
                 </span>
                 <span className="text-xs font-mono-code text-[#71717A]">
-                  {current.paymentMethod === 'PAYPAL' ? 'PayPal' : 'Tại quầy'}
+                  {current.paymentMethod === 'PAYPAL'
+                    ? 'PayPal'
+                    : current.paymentMethod === 'VNPAY'
+                    ? 'VNPay'
+                    : 'Tại quầy'}
                 </span>
               </div>
 
@@ -199,10 +236,18 @@ export default function BookingSuccessPage() {
               )}
 
               {reserved && (
-                <div className="mt-4 p-4 bg-[#17171C] border border-sky-800/60 rounded-xl text-center">
-                  <p className="text-xs text-sky-200 mb-3">
-                    Hoàn tất thanh toán trực tuyến ngay qua PayPal hoặc thẻ quốc tế
+                <div className="mt-4 p-4 bg-[#17171C] border border-sky-800/60 rounded-xl text-center space-y-2.5">
+                  <p className="text-xs text-sky-200">
+                    Hoàn tất thanh toán trực tuyến ngay qua VNPay hoặc PayPal
                   </p>
+                  <button
+                    type="button"
+                    disabled={paying}
+                    onClick={handlePayWithVnPay}
+                    className="w-full py-2.5 bg-[#005BAA] hover:bg-[#004a8c] text-white font-semibold rounded-lg text-xs uppercase tracking-wider transition cursor-pointer disabled:opacity-40"
+                  >
+                    {paying ? 'Đang kết nối VNPay…' : 'THANH TOÁN NGAY QUA VNPAY (SANDBOX)'}
+                  </button>
                   <button
                     type="button"
                     disabled={paying}
@@ -241,6 +286,8 @@ export default function BookingSuccessPage() {
                       ? 'Đang hủy…'
                       : paid && current.paymentMethod === 'PAYPAL'
                       ? 'Hủy vé & Hoàn tiền PayPal'
+                      : paid && current.paymentMethod === 'VNPAY'
+                      ? 'Hủy vé & Hoàn tiền VNPay'
                       : 'Hủy đơn đặt vé'}
                   </button>
                 )}

@@ -57,7 +57,7 @@ export const Footer = () => {
             </p>
             <p className="flex items-start gap-2 pt-1 text-[11px] text-[#71717A] leading-relaxed">
               <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-              <span>Thanh toán bảo mật SSL/TLS &amp; PayPal Sandbox</span>
+              <span>Thanh toán bảo mật SSL/TLS · VNPay &amp; PayPal Sandbox</span>
             </p>
           </div>
         </div>

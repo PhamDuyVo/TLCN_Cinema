@@ -10,6 +10,7 @@ export const bookingApi = {
   getCombos: () => axiosClient.get('/combos'),
   createPayPalOrder: (bookingCode) => axiosClient.post('/payments/paypal/create-order', { bookingCode }),
   capturePayPalOrder: (orderId) => axiosClient.post('/payments/paypal/capture-order', { orderId }),
+  createVnPayUrl: (bookingCode) => axiosClient.post('/payments/vnpay/create-url', { bookingCode }),
   cancelBooking: (code) => axiosClient.post(`/bookings/${code}/cancel`),
 };
 

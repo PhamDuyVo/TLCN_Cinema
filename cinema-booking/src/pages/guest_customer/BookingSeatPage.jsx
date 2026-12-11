@@ -43,6 +43,7 @@ function BookingSession({ showtimeId }) {
   });
   const [view, setView] = useState('2D');
   const [error, setError] = useState('');
+  const [expiredNotice, setExpiredNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(false);
   const operation = useRef(false);
@@ -134,14 +135,39 @@ function BookingSession({ showtimeId }) {
   }
 
   const expired = hold?.status === 'EXPIRED' || (hold?.status === 'ACTIVE' && isExpired);
+
+  // Tự động giải phóng phiên giữ ghế hết hạn và mở khóa lại sơ đồ ghế ngay lập tức
+  useEffect(() => {
+    if (!expired) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const releaseFn = showtimeApi.cancelHold || showtimeApi.deleteHold;
+        if (releaseFn) await releaseFn(showtimeId);
+      } catch {
+        // Bỏ qua nếu server đã tự dọn phiên hết hạn
+      }
+      if (!cancelled && alive.current) {
+        hasEditedLocally.current = false;
+        setHold((prev) => (prev ? { ...prev, status: 'NONE', seatIds: [], expiresAt: null } : null));
+        setSelected([]);
+        setExpiredNotice('Phiên giữ ghế trước đã hết hạn. Sơ đồ ghế đã được làm mới, bạn có thể chọn lại ngay.');
+        refresh();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [expired, showtimeId, refresh]);
+
   const serverHeldIds = hold?.status === 'ACTIVE' && !isExpired ? hold.seatIds || [] : [];
   const serverActiveHold = serverHeldIds.length > 0;
-  const own = !expired ? selected : [];
+  const own = selected;
   const selectableOwnIds = Array.from(new Set([...own, ...serverHeldIds]));
   const gapCheck = validateNoSingleSeatGap(map?.seats || [], own, serverHeldIds);
 
   function toggle(seat) {
-    if (busy || expired || !online || !canSelectSeat(seat, selectableOwnIds)) return;
+    if (busy || !online || !canSelectSeat(seat, selectableOwnIds)) return;
     const next = own.includes(seat.id)
       ? own.filter((id) => id !== seat.id)
       : [...own, seat.id];
@@ -155,11 +181,12 @@ function BookingSession({ showtimeId }) {
     }
     hasEditedLocally.current = true;
     setError('');
+    setExpiredNotice('');
     setSelected(next);
   }
 
   const handleContinue = async () => {
-    if (!chosen.length || busy || expired || !online) return;
+    if (!chosen.length || busy || !online) return;
     if (!gapCheck.valid) {
       setError(gapCheck.message);
       return;
@@ -271,18 +298,18 @@ function BookingSession({ showtimeId }) {
           </div>
         )}
 
-        {expired && (
+        {expiredNotice && (
           <div
-            role="alert"
-            className="bg-red-950/60 border border-red-800/70 p-4 rounded-xl mb-6 text-sm flex items-center justify-between text-red-200"
+            role="status"
+            className="bg-amber-950/60 border border-amber-700/70 p-4 rounded-xl mb-6 text-sm flex items-center justify-between text-amber-200"
           >
-            <span>Phiên giữ ghế đã hết hạn. Vui lòng bấm để chọn lại ghế.</span>
+            <span>{expiredNotice}</span>
             <button
-              disabled={busy || !online}
-              onClick={() => save([])}
-              className="px-3.5 py-1.5 bg-[#D71932] rounded-lg text-xs font-semibold text-white hover:bg-[#E52840] disabled:opacity-40 cursor-pointer"
+              type="button"
+              onClick={() => setExpiredNotice('')}
+              className="underline text-xs cursor-pointer font-semibold text-white ml-4 shrink-0"
             >
-              Bắt đầu phiên mới
+              Đã hiểu
             </button>
           </div>
         )}
@@ -369,7 +396,7 @@ function BookingSession({ showtimeId }) {
                                       )} · ${seat.status}`}
                                       aria-label={`Ghế ${seat.seatNumber}`}
                                       aria-pressed={isSelected}
-                                      disabled={busy || expired || !online || !selectable}
+                                      disabled={busy || !online || !selectable}
                                       onClick={() => toggle(seat)}
                                       className={`h-8 rounded-lg border text-xs font-mono-code font-semibold transition-transform active:scale-95 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed ${
                                         isSelected
@@ -405,7 +432,7 @@ function BookingSession({ showtimeId }) {
                       seats={map.seats}
                       selectedIds={own}
                       onToggle={toggle}
-                      disabled={busy || expired || !online}
+                      disabled={busy || !online}
                     />
                   </Suspense>
                 )}
@@ -596,7 +623,7 @@ function BookingSession({ showtimeId }) {
 
                 <button
                   type="button"
-                  disabled={!chosen.length || busy || expired || !online}
+                  disabled={!chosen.length || busy || !online}
                   onClick={handleContinue}
                   className="w-full bg-[#D71932] hover:bg-[#E52840] disabled:bg-[#17171C] disabled:text-[#71717A] text-white rounded-xl py-3.5 font-semibold text-xs uppercase tracking-wider transition active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
