@@ -8,6 +8,7 @@ import com.cinema.booking.entity.Ticket;
 import com.cinema.booking.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -27,6 +28,9 @@ public class BookingCleanupJob {
     private final BookingRepository bookingRepository;
     private final PromotionRepository promotionRepository;
     private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private TicketRepository ticketRepository;
 
     /**
      * Chạy định kỳ mỗi 60 giây để quét các phiên giữ ghế quá hạn và đơn hàng chưa thanh toán quá 5 phút.
@@ -110,17 +114,27 @@ public class BookingCleanupJob {
                             .collect(Collectors.toList());
 
                     if (!seatIds.isEmpty()) {
+                        Set<Long> stillBookedByOther = new HashSet<>();
+                        if (ticketRepository != null) {
+                            ticketRepository.findByShowtimeIdAndSeatIdIn(showtimeId, seatIds).stream()
+                                    .filter(t -> t.getBooking() == null || !Objects.equals(t.getBooking().getId(), booking.getId()))
+                                    .filter(HoldService::activeTicket)
+                                    .filter(t -> t.getSeat() != null)
+                                    .forEach(t -> stillBookedByOther.add(t.getSeat().getId()));
+                        }
+                        List<Long> releasedSeatIds = new ArrayList<>();
                         List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeId(showtimeId);
                         for (ShowtimeSeat ss : seats) {
-                            if (seatIds.contains(ss.getSeatId()) && !"booked".equalsIgnoreCase(ss.getStatus())) {
+                            if (seatIds.contains(ss.getSeatId()) && !stillBookedByOther.contains(ss.getSeatId())) {
                                 ss.setStatus("available");
                                 ss.setHeldByUserId(null);
                                 ss.setHoldExpiresAt(null);
                                 showtimeSeatRepository.save(ss);
+                                releasedSeatIds.add(ss.getSeatId());
                             }
                         }
-                        if (eventPublisher != null) {
-                            eventPublisher.publishEvent(new SeatStatusEvent(showtimeId, seatIds, "AVAILABLE", null, null));
+                        if (!releasedSeatIds.isEmpty() && eventPublisher != null) {
+                            eventPublisher.publishEvent(new SeatStatusEvent(showtimeId, releasedSeatIds, "AVAILABLE", null, null));
                         }
                     }
                 }

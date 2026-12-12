@@ -130,6 +130,10 @@ public class PayPalService {
             throw new IllegalArgumentException("Đơn đặt vé đã hết hạn hoặc bị hủy");
         }
 
+        if (booking.getExpiresAt() != null && !booking.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Đơn đặt vé đã hết hạn thanh toán, vui lòng đặt lại");
+        }
+
         // Quy đổi VND sang USD
         BigDecimal rate = (exchangeRate != null && exchangeRate.compareTo(BigDecimal.ZERO) > 0)
                 ? exchangeRate : BigDecimal.valueOf(25400);
@@ -280,6 +284,15 @@ public class PayPalService {
 
             if (booking == null) {
                 throw new IllegalStateException("Không tìm thấy đơn đặt vé tương ứng với PayPal Order: " + orderId);
+            }
+
+            if ("EXPIRED".equalsIgnoreCase(booking.getStatus()) || "CANCELLED".equalsIgnoreCase(booking.getStatus())) {
+                return PayPalCaptureResponse.builder()
+                        .orderId(orderId)
+                        .bookingCode(booking.getBookingCode())
+                        .status("FAILED")
+                        .message("Đơn đặt vé đã hết hạn hoặc bị hủy trước khi hoàn tất thanh toán.")
+                        .build();
             }
 
             if ("COMPLETED".equalsIgnoreCase(status)) {

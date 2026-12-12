@@ -51,8 +51,7 @@ public class ShowtimeService {
         Set<Long> holdingSeatIds=new HashSet<>();
         LocalDateTime now=LocalDateTime.now();
         for(ShowtimeSeat row:inventory.findByShowtimeId(showtimeId)) {
-            if("booked".equals(row.getStatus())) bookedSeatIds.add(row.getSeatId());
-            else if(HoldService.live(row,now)) holdingSeatIds.add(row.getSeatId());
+            if(HoldService.live(row,now)) holdingSeatIds.add(row.getSeatId());
         }
 
         BigDecimal basePrice = showtime.getBasePrice();

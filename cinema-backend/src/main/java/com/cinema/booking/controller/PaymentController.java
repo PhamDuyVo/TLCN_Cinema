@@ -3,10 +3,14 @@ package com.cinema.booking.controller;
 import com.cinema.booking.dto.ApiResponse;
 import com.cinema.booking.dto.PaymentDtos.CapturePaymentRequest;
 import com.cinema.booking.dto.PaymentDtos.CreatePaymentRequest;
+import com.cinema.booking.dto.PaymentDtos.CreatePaymentUrlResponse;
 import com.cinema.booking.dto.PaymentDtos.PayPalCaptureResponse;
 import com.cinema.booking.dto.PaymentDtos.PayPalOrderResponse;
+import com.cinema.booking.dto.PaymentDtos.PaymentReturnDto;
 import com.cinema.booking.security.UserPrincipal;
 import com.cinema.booking.service.PayPalService;
+import com.cinema.booking.service.VnPayService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +21,7 @@ import org.springframework.web.servlet.view.RedirectView;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/payments")
@@ -25,12 +30,16 @@ import java.nio.charset.StandardCharsets;
 public class PaymentController {
 
     private final PayPalService payPalService;
+    private final VnPayService vnPayService;
 
     @Value("${app.paypal.return-url:http://localhost:5173/booking-success}")
     private String frontendReturnUrl;
 
     @Value("${app.paypal.cancel-url:http://localhost:5173/checkout}")
     private String frontendCancelUrl;
+
+    @Value("${app.vnpay.frontend-return-url:http://localhost:5173/booking-success}")
+    private String vnpayFrontendReturnUrl;
 
     /**
      * Khởi tạo PayPal Order cho mã đặt vé (Tạo link / thông tin thanh toán).
@@ -106,5 +115,85 @@ public class PaymentController {
             target += (target.contains("?") ? "&" : "?") + "bookingCode=" + URLEncoder.encode(bookingCode, StandardCharsets.UTF_8) + "&canceled=true";
         }
         return new RedirectView(target);
+    }
+
+    /**
+     * Tạo URL thanh toán VNPay Sandbox cho đơn đặt vé.
+     */
+    @PostMapping("/vnpay/create-url")
+    public ResponseEntity<ApiResponse<CreatePaymentUrlResponse>> createVnPayUrl(
+            @AuthenticationPrincipal UserPrincipal user,
+            @RequestBody(required = false) CreatePaymentRequest request,
+            @RequestParam(required = false) String bookingCode,
+            HttpServletRequest servletRequest) {
+
+        String code = request != null && request.getBookingCode() != null ? request.getBookingCode() : bookingCode;
+        if (code == null || code.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Vui lòng cung cấp mã đặt vé"));
+        }
+
+        String clientIp = getClientIp(servletRequest);
+        Long userId = user != null ? user.getId() : null;
+
+        CreatePaymentUrlResponse response = vnPayService.createPaymentUrl(userId, code, clientIp);
+        return ResponseEntity.ok(ApiResponse.success("Tạo link thanh toán VNPay thành công!", response));
+    }
+
+    /**
+     * Webhook IPN (Server-to-Server) được VNPay gọi để cập nhật trạng thái đơn hàng.
+     */
+    @GetMapping("/vnpay-ipn")
+    public ResponseEntity<Map<String, String>> vnpayIpn(@RequestParam Map<String, String> allParams) {
+        log.info("Received VNPay IPN request: txnRef={}", allParams.get("vnp_TxnRef"));
+        Map<String, String> result = vnPayService.processIpn(allParams);
+        return ResponseEntity.ok(result);
+    }
+
+    /**
+     * URL chuyển hướng người dùng sau khi thanh toán trên cổng VNPay Sandbox.
+     * Xác thực chữ ký, chốt đơn và redirect về trang kết quả Frontend.
+     */
+    @GetMapping("/vnpay-return")
+    public Object vnpayReturn(@RequestParam Map<String, String> allParams,
+                              @RequestHeader(value = "Accept", required = false) String acceptHeader) {
+        log.info("Received VNPay Return request: txnRef={}, responseCode={}",
+                allParams.get("vnp_TxnRef"), allParams.get("vnp_ResponseCode"));
+        PaymentReturnDto result = vnPayService.handleReturn(allParams);
+
+        if (acceptHeader != null && acceptHeader.contains("application/json")) {
+            return ResponseEntity.ok(ApiResponse.success(result));
+        }
+
+        String redirectTarget = vnpayFrontendReturnUrl;
+        String bookingParam = result.getBookingCode() != null ? URLEncoder.encode(result.getBookingCode(), StandardCharsets.UTF_8) : "";
+        String statusParam = result.getStatus() != null ? URLEncoder.encode(result.getStatus(), StandardCharsets.UTF_8) : "";
+        String msgParam = result.getMessage() != null ? URLEncoder.encode(result.getMessage(), StandardCharsets.UTF_8) : "";
+        redirectTarget += (redirectTarget.contains("?") ? "&" : "?")
+                + "bookingCode=" + bookingParam
+                + "&paymentStatus=" + statusParam
+                + "&paymentGateway=VNPAY"
+                + "&paymentMessage=" + msgParam;
+
+        return new RedirectView(redirectTarget);
+    }
+
+    private String getClientIp(HttpServletRequest request) {
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("Proxy-Client-IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("WL-Proxy-Client-IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getRemoteAddr();
+        }
+        if (ip != null && ip.contains(",")) {
+            ip = ip.split(",")[0].trim();
+        }
+        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
+            return "127.0.0.1";
+        }
+        return ip != null ? ip : "127.0.0.1";
     }
 }

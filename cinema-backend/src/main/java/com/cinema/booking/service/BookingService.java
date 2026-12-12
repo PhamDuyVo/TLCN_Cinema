@@ -1,12 +1,15 @@
 package com.cinema.booking.service;
 
 import com.cinema.booking.dto.BookingDtos.*;
+import com.cinema.booking.dto.PaymentDtos.CreatePaymentUrlResponse;
 import com.cinema.booking.dto.PaymentDtos.PayPalOrderResponse;
 import com.cinema.booking.dto.SeatStatusEvent;
 import com.cinema.booking.entity.*;
 import com.cinema.booking.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +33,12 @@ public class BookingService {
     private final HoldService holds;
     private final PayPalService payPalService;
     private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private VnPayService vnPayService;
+
+    @Value("${app.booking.payment-timeout-minutes:15}")
+    private int paymentTimeoutMinutes = 15;
 
     private record Priced(Showtime show, List<Seat> seats, List<BookingCombo> combos, Promotion promo, QuoteDto quote) {}
 
@@ -83,16 +92,22 @@ public class BookingService {
     }
 
     public BookingDetailDto createBooking(Long user, CreateBookingRequest r) {
+        return createBooking(user, r, "127.0.0.1");
+    }
+
+    public BookingDetailDto createBooking(Long user, CreateBookingRequest r, String clientIp) {
         String method = r.getPaymentMethod() != null ? r.getPaymentMethod().trim().toUpperCase(Locale.ROOT) : "PAY_AT_COUNTER";
-        if (!"PAY_AT_COUNTER".equals(method) && !"PAYPAL".equals(method)) {
+        if (!"PAY_AT_COUNTER".equals(method) && !"PAYPAL".equals(method) && !"VNPAY".equals(method)) {
             throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ: " + r.getPaymentMethod());
         }
 
         Priced p = price(user, r);
         QuoteDto q = p.quote();
 
-        LocalDateTime expiresAt = "PAYPAL".equals(method)
-                ? LocalDateTime.now().plusMinutes(15)
+        LocalDateTime now = LocalDateTime.now();
+        int timeoutMins = paymentTimeoutMinutes > 0 ? paymentTimeoutMinutes : 15;
+        LocalDateTime expiresAt = ("PAYPAL".equals(method) || "VNPAY".equals(method))
+                ? (q.expiresAt() != null && q.expiresAt().isAfter(now) ? q.expiresAt() : now.plusMinutes(timeoutMins))
                 : p.show().getStartTime();
 
         Booking b = Booking.builder()
@@ -148,6 +163,14 @@ public class BookingService {
                 log.error("Lỗi khi tạo PayPal Order cho đơn {}: {}", b.getBookingCode(), e.getMessage());
                 // Không throw lỗi làm roll-back booking, người dùng vẫn có thể thử thanh toán lại
             }
+        } else if ("VNPAY".equals(method) && vnPayService != null) {
+            try {
+                CreatePaymentUrlResponse vnpRes = vnPayService.createPaymentUrl(user, b.getBookingCode(), clientIp);
+                paymentUrl = vnpRes.getPaymentUrl();
+            } catch (Exception e) {
+                log.error("Lỗi khi tạo VNPay URL cho đơn {}: {}", b.getBookingCode(), e.getMessage());
+                // Không throw lỗi làm roll-back booking, người dùng vẫn có thể thử thanh toán lại
+            }
         }
 
         return mapToDetailDto(b, paymentUrl);
@@ -157,6 +180,10 @@ public class BookingService {
      * Hủy đơn đặt vé của người dùng (kèm hoàn tiền qua PayPal nếu đơn đã thanh toán).
      */
     public BookingDetailDto cancelBooking(Long user, String code) {
+        return cancelBooking(user, code, "127.0.0.1");
+    }
+
+    public BookingDetailDto cancelBooking(Long user, String code, String clientIp) {
         HoldService.requireUser(user);
 
         Booking booking = bookingRepository.findByBookingCode(code)
@@ -188,6 +215,14 @@ public class BookingService {
             log.info("Cancelling PAID PayPal booking {}. Initiating refund...", booking.getBookingCode());
             payPalService.refundOrder(booking, "Khách hàng yêu cầu hủy vé: " + booking.getBookingCode());
             // Trạng thái đã được cập nhật bên trong refundOrder
+            Booking updated = bookingRepository.findById(booking.getId()).orElse(booking);
+            return mapToDetailDto(updated, null);
+        }
+
+        // Nếu đã thanh toán bằng VNPay -> Gọi hoàn tiền qua VNPay Refund API
+        if ("PAID".equalsIgnoreCase(status) && "VNPAY".equalsIgnoreCase(booking.getPaymentMethod()) && vnPayService != null) {
+            log.info("Cancelling PAID VNPay booking {}. Initiating refund...", booking.getBookingCode());
+            vnPayService.refundTransaction(booking, clientIp, "user_" + user);
             Booking updated = bookingRepository.findById(booking.getId()).orElse(booking);
             return mapToDetailDto(updated, null);
         }

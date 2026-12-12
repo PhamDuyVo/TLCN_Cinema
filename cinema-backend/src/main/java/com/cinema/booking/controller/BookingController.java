@@ -5,6 +5,7 @@ import com.cinema.booking.dto.BookingDtos.BookingDetailDto;
 import com.cinema.booking.dto.BookingDtos.CreateBookingRequest;
 import com.cinema.booking.security.UserPrincipal;
 import com.cinema.booking.service.BookingService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,10 +28,11 @@ public class BookingController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<BookingDetailDto>> createBooking(@AuthenticationPrincipal UserPrincipal currentUser,
-                                                                       @RequestBody CreateBookingRequest request) {
+                                                                       @RequestBody CreateBookingRequest request,
+                                                                       HttpServletRequest servletRequest) {
         if (currentUser == null) return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         Long userId = currentUser.getId();
-        BookingDetailDto booking = bookingService.createBooking(userId, request);
+        BookingDetailDto booking = bookingService.createBooking(userId, request, extractClientIp(servletRequest));
         return ResponseEntity.ok(ApiResponse.success("Khởi tạo đơn đặt vé thành công!", booking));
     }
 
@@ -51,11 +53,28 @@ public class BookingController {
     }
 
     @PostMapping("/{code}/cancel")
-    public ResponseEntity<ApiResponse<BookingDetailDto>> cancelBooking(@PathVariable String code, @AuthenticationPrincipal UserPrincipal currentUser) {
+    public ResponseEntity<ApiResponse<BookingDetailDto>> cancelBooking(@PathVariable String code,
+                                                                       @AuthenticationPrincipal UserPrincipal currentUser,
+                                                                       HttpServletRequest servletRequest) {
         if (currentUser == null) {
             return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         }
-        BookingDetailDto cancelled = bookingService.cancelBooking(currentUser.getId(), code);
+        BookingDetailDto cancelled = bookingService.cancelBooking(currentUser.getId(), code, extractClientIp(servletRequest));
         return ResponseEntity.ok(ApiResponse.success("Hủy vé thành công!", cancelled));
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        if (request == null) return "127.0.0.1";
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getRemoteAddr();
+        }
+        if (ip != null && ip.contains(",")) {
+            ip = ip.split(",")[0].trim();
+        }
+        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
+            return "127.0.0.1";
+        }
+        return ip != null ? ip : "127.0.0.1";
     }
 }

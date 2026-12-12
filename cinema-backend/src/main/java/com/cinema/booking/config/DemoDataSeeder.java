@@ -54,10 +54,11 @@ public class DemoDataSeeder implements CommandLineRunner {
 
     private void createUserIfMissing(String email, String fullName, String phone, String rawPassword, User.UserRole role, Long cinemaId) {
         if (userRepository.findByEmail(email).isPresent()) return;
+        String safePhone = (phone != null && userRepository.existsByPhone(phone)) ? null : phone;
         userRepository.save(User.builder()
                 .email(email)
                 .fullName(fullName)
-                .phone(phone)
+                .phone(safePhone)
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .role(role)
                 .cinemaId(cinemaId)

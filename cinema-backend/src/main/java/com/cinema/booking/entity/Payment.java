@@ -53,6 +53,12 @@ public class Payment {
     @Column(name = "vnp_response_code", length = 10)
     private String vnpResponseCode;
 
+    @Column(name = "vnp_transaction_no", length = 50)
+    private String vnpTransactionNo;
+
+    @Column(name = "vnp_pay_date", length = 20)
+    private String vnpPayDate;
+
     @Column(length = 20)
     @Builder.Default
     private String status = "PENDING"; // PENDING, SUCCESS, FAILED, REFUNDED
