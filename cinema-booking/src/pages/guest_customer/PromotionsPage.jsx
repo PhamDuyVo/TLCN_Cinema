@@ -1,48 +1,43 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CinemaReveal, StaggerGroup, StaggerItem, CINEMA_EASE } from '../../components/common/CinemaMotion';
-import { Copy, Check, ArrowRight, ShieldCheck, Clock } from 'lucide-react';
+import { Copy, Check, ArrowRight, ShieldCheck, Clock, Tag } from 'lucide-react';
+import bookingApi from '../../api/bookingApi';
+import { dataOf } from '../../utils/booking';
+import { formatCurrency, formatDate } from '../../utils/format';
 
 export default function PromotionsPage() {
   const [filter, setFilter] = useState('all');
   const [copiedCode, setCopiedCode] = useState('');
+  const [vouchers, setVouchers] = useState([]);
+  const [loadingVouchers, setLoadingVouchers] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    bookingApi
+      .getPromotions()
+      .then((res) => {
+        if (!active) return;
+        const list = dataOf(res);
+        setVouchers(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (active) setVouchers([]);
+      })
+      .finally(() => {
+        if (active) setLoadingVouchers(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const copyToClipboard = (code) => {
     navigator.clipboard.writeText(code);
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(''), 2500);
   };
-
-  const vouchers = [
-    {
-      code: 'UTECINEMA20',
-      title: 'Chào bạn mới — Giảm 20.000đ',
-      discount: '20.000 đ',
-      minSpend: 'Đơn từ 80.000đ',
-      expiry: '31/12/2026',
-      tag: 'Lần đầu đặt vé',
-      description: 'Dành riêng cho khách hàng lần đầu đặt vé trực tuyến tại UTE Cinema cho mọi suất chiếu.',
-    },
-    {
-      code: 'VIP20',
-      title: 'Ưu đãi thành viên — Giảm 20%',
-      discount: 'Giảm 20%',
-      minSpend: 'Đơn từ 100.000đ (tối đa 50k)',
-      expiry: '31/12/2026',
-      tag: 'Thành viên',
-      description: 'Giảm 20% tổng giá trị đơn hàng vé và bắp nước khi đặt trực tuyến các ngày trong tuần.',
-    },
-    {
-      code: 'GIAM30K',
-      title: 'Siêu hội xem phim — Giảm 30.000đ',
-      discount: '30.000 đ',
-      minSpend: 'Đơn từ 150.000đ',
-      expiry: '31/12/2026',
-      tag: 'Nhóm & Combo',
-      description: 'Áp dụng cho nhóm bạn và gia đình khi đặt từ 2 vé trở lên kèm combo bắp nước.',
-    },
-  ];
 
   const programs = [
     {
@@ -112,54 +107,99 @@ export default function PromotionsPage() {
             <span className="text-xs text-[#71717A]">Nhập mã ở bước thanh toán</span>
           </div>
 
-          <StaggerGroup className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {vouchers.map((v) => (
-              <StaggerItem key={v.code}>
-                <div className="bg-[#101014] border border-white/10 rounded-2xl p-6 flex flex-col justify-between h-full">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#71717A] mb-3">
-                      <span className="px-2.5 py-0.5 rounded bg-white/8 text-[#F5F3EF] font-medium">
-                        {v.tag}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono-code">
-                        <Clock className="w-3 h-3" /> {v.expiry}
-                      </span>
-                    </div>
+          {loadingVouchers ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[1, 2, 3].map((k) => (
+                <div key={k} className="h-72 rounded-2xl bg-[#101014] border border-white/8 animate-pulse" />
+              ))}
+            </div>
+          ) : vouchers.length === 0 ? (
+            <div className="rounded-2xl bg-[#101014] border border-white/10 p-8 text-center text-sm text-[#A1A1AA]">
+              Hiện chưa có mã giảm giá trực tuyến nào đang hoạt động.
+            </div>
+          ) : (
+            <StaggerGroup className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {vouchers.map((v) => {
+                const isPercent = (v.discountType || '').toLowerCase() === 'percent';
+                const discountLabel = isPercent
+                  ? `Giảm ${Number(v.discountValue ?? v.discountPercent ?? 0)}%`
+                  : `Giảm ${formatCurrency(v.discountValue || 0)}`;
+                const minOrderText =
+                  Number(v.minOrderAmount || 0) > 0
+                    ? `Đơn từ ${formatCurrency(v.minOrderAmount)}`
+                    : 'Áp dụng mọi giá trị đơn';
+                const maxDiscText =
+                  isPercent && Number(v.maxDiscountAmount || 0) > 0
+                    ? ` (tối đa ${formatCurrency(v.maxDiscountAmount)})`
+                    : '';
+                const expiryText = v.endDate ? formatDate(v.endDate) : 'Không giới hạn';
+                const bannerSrc = v.imageUrl || '/images/concession-combo-banner.jpg';
 
-                    <p className="text-2xl font-bold text-[#D71932] font-mono-code">{v.discount}</p>
-                    <h3 className="text-base font-semibold text-[#F5F3EF] mt-1">{v.title}</h3>
-                    <p className="text-xs text-[#A1A1AA] mt-2 leading-relaxed">{v.description}</p>
-                    <p className="text-[11px] text-[#71717A] mt-3 inline-flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> {v.minSpend}
-                    </p>
-                  </div>
+                return (
+                  <StaggerItem key={v.id || v.code}>
+                    <div className="bg-[#101014] border border-white/10 rounded-2xl overflow-hidden flex flex-col justify-between h-full group hover:border-white/20 transition">
+                      <div>
+                        {/* Voucher Banner */}
+                        <div className="relative h-36 w-full overflow-hidden bg-[#17171C]">
+                          <img
+                            src={bannerSrc}
+                            alt={v.description || v.code}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-85"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#101014] via-[#101014]/35 to-transparent" />
+                          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-[#F5F3EF] font-semibold inline-flex items-center gap-1">
+                              <Tag className="w-3 h-3 text-[#D71932]" />
+                              {isPercent ? 'Ưu đãi %' : 'Giảm trực tiếp'}
+                            </span>
+                            <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-[#D4D4D8] inline-flex items-center gap-1 font-mono-code">
+                              <Clock className="w-3 h-3" /> {expiryText}
+                            </span>
+                          </div>
+                          <div className="absolute bottom-2.5 left-4">
+                            <p className="text-2xl font-black text-white drop-shadow font-mono-code">{discountLabel}</p>
+                          </div>
+                        </div>
 
-                  <div className="pt-4 mt-5 border-t border-white/8 space-y-3">
-                    <div className="flex items-center justify-between gap-2 bg-[#17171C] px-3 py-2 rounded-xl border border-dashed border-white/15">
-                      <code className="font-mono-code font-semibold text-sm text-[#F5F3EF] tracking-wider">
-                        {v.code}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(v.code)}
-                        className="px-3 py-1.5 rounded-lg bg-[#D71932] hover:bg-[#E52840] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-                      >
-                        {copiedCode === v.code ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" /> Đã chép
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" /> Sao chép
-                          </>
-                        )}
-                      </button>
+                        <div className="p-5 pt-3">
+                          <h3 className="text-base font-semibold text-[#F5F3EF] line-clamp-2">
+                            {v.description || `Mã ưu đãi ${v.code}`}
+                          </h3>
+                          <p className="text-[11px] text-[#A1A1AA] mt-2.5 inline-flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span>{minOrderText}{maxDiscText}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="px-5 pb-5 pt-3 border-t border-white/8">
+                        <div className="flex items-center justify-between gap-2 bg-[#17171C] px-3 py-2 rounded-xl border border-dashed border-white/15">
+                          <code className="font-mono-code font-semibold text-sm text-[#F5F3EF] tracking-wider">
+                            {v.code}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(v.code)}
+                            className="px-3 py-1.5 rounded-lg bg-[#D71932] hover:bg-[#E52840] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                          >
+                            {copiedCode === v.code ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" /> Đã chép
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" /> Sao chép
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              </StaggerItem>
-            ))}
-          </StaggerGroup>
+                  </StaggerItem>
+                );
+              })}
+            </StaggerGroup>
+          )}
         </section>
 
         {/* Editorial Programs */}
