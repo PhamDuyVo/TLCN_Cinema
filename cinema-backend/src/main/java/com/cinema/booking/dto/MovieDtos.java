@@ -88,5 +88,7 @@ public class MovieDtos {
     public static class ShowtimeSeatsDto {
         private ShowtimeDto showtime;
         private List<SeatDto> seats;
+        private String aisleRows;
+        private String aisleCols;
     }
 }

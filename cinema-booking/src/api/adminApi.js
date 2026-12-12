@@ -36,6 +36,7 @@ export const adminApi = {
   updateSeatStatus: (id, status) => axiosClient.patch(`/admin/seats/${id}/status`, { status }),
   updateSeat: (id, data) => axiosClient.put(`/admin/seats/${id}`, data),
   getSeatTypes: () => axiosClient.get('/admin/seat-types'),
+  updateHallAisles: (hallId, data) => axiosClient.patch(`/admin/halls/${hallId}/aisles`, data),
   generateSeats: (hallId, data) => axiosClient.post(`/admin/halls/${hallId}/seats/generate`, data),
 
   // Suất chiếu

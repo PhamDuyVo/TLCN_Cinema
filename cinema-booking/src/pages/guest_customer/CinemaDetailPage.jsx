@@ -28,6 +28,8 @@ import {
   Building2,
   Ticket,
   Calendar,
+  Star,
+  ExternalLink,
 } from 'lucide-react';
 
 const CinemaLeafletMap = lazy(() => import('../../components/cinema/CinemaLeafletMap'));
@@ -37,6 +39,7 @@ export function CinemaDetailPage() {
   const location = useLocation();
   const [cinema, setCinema] = useState(location.state?.cinema || null);
   const [halls, setHalls] = useState([]);
+  const [googleReviews, setGoogleReviews] = useState(null);
   const [showtimesData, setShowtimesData] = useState([]);
   const [selectedDate, setSelectedDate] = useState(() => vietnamDate());
   const [loading, setLoading] = useState(!location.state?.cinema);
@@ -72,11 +75,13 @@ export function CinemaDetailPage() {
     Promise.all([
       axiosClient.get(`/cinemas/${id}`).then(dataOf),
       axiosClient.get(`/cinemas/${id}/halls`).then(dataOf).catch(() => []),
+      axiosClient.get(`/cinemas/${id}/google-reviews`).then(dataOf).catch(() => null),
     ])
-      .then(([cinemaRes, hallsRes]) => {
+      .then(([cinemaRes, hallsRes, gReviewsRes]) => {
         if (!active) return;
         setCinema(cinemaRes);
         setHalls(Array.isArray(hallsRes) ? hallsRes : []);
+        setGoogleReviews(gReviewsRes && (gReviewsRes.rating || gReviewsRes.reviews?.length) ? gReviewsRes : null);
       })
       .catch((err) => {
         if (active) setError(err?.response?.data?.message || 'Không thể tải thông tin cụm rạp.');
@@ -322,6 +327,86 @@ export function CinemaDetailPage() {
             </div>
           </div>
         </CinemaReveal>
+
+        {/* Google Maps Rating & Reviews (only rendered when Google Maps data exists for this address) */}
+        {googleReviews && (googleReviews.rating || googleReviews.reviews?.length > 0) && (
+          <CinemaReveal className="space-y-5 pt-4 border-t border-white/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                  <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                  <span className="text-base font-black">{Number(googleReviews.rating || 0).toFixed(1)}</span>
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-[#F5F3EF]">Đánh giá trên Google Maps</h2>
+                  {googleReviews.userRatingsTotal > 0 && (
+                    <p className="text-xs text-[#A1A1AA]">
+                      {googleReviews.userRatingsTotal.toLocaleString('vi-VN')} lượt đánh giá tại địa chỉ cụm rạp
+                    </p>
+                  )}
+                </div>
+              </div>
+              {googleReviews.googleMapsUrl && (
+                <a
+                  href={googleReviews.googleMapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F5F3EF] border border-white/10 px-3 py-2 rounded-xl bg-[#121216] transition self-start sm:self-auto"
+                >
+                  Xem trên Google Maps <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            {googleReviews.reviews?.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {googleReviews.reviews.slice(0, 6).map((rev, idx) => (
+                  <article
+                    key={`${rev.authorName}-${idx}`}
+                    className="rounded-2xl bg-[#121216] border border-white/10 p-4 space-y-2.5 flex flex-col justify-between"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {rev.profilePhotoUrl ? (
+                            <img
+                              src={rev.profilePhotoUrl}
+                              alt={rev.authorName}
+                              className="w-7 h-7 rounded-full object-cover border border-white/10 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-7 h-7 rounded-full bg-white/10 text-xs font-bold flex items-center justify-center text-[#F5F3EF] shrink-0">
+                              {(rev.authorName || 'G').charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#F5F3EF] truncate">{rev.authorName || 'Người dùng Google'}</p>
+                            {rev.relativeTimeDescription && (
+                              <p className="text-[10px] text-[#71717A]">{rev.relativeTimeDescription}</p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <Star
+                              key={star}
+                              className={`w-3 h-3 ${
+                                star <= (rev.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-zinc-700'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      {rev.text && (
+                        <p className="text-xs text-[#D4D4D8] leading-relaxed line-clamp-4">{rev.text}</p>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </CinemaReveal>
+        )}
 
         {/* Showtimes at this Cinema */}
         <CinemaReveal className="space-y-5 pt-4 border-t border-white/10">

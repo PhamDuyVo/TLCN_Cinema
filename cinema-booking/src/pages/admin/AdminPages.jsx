@@ -712,7 +712,7 @@ export function ManageShowtimesPage() {
 const cinemaErr = (e) => e?.response?.data?.message || e?.response?.data?.error?.message || e?.message || 'Lỗi không xác định';
 const emptyCinema = () => ({ name: '', address: '', city: '', hotline: '', status: 'active' });
 const emptyHall = () => ({ name: '', screenType: '2D', rows: 8, cols: 10 });
-const emptyGenerate = () => ({ rows: 8, cols: 10, defaultSeatTypeId: 1 });
+const emptyGenerate = () => ({ rows: 8, cols: 10, defaultSeatTypeId: 1, aisleRows: '', aisleCols: '' });
 
 const HALL_TYPES = ['2D', '3D', 'IMAX', 'VIP', '4DX'];
 const SEAT_STATUS_ACTIVE = 'active';
@@ -906,9 +906,34 @@ export function ManageCinemasPage() {
     } catch (e) { setHallError(cinemaErr(e)); }
   };
 
+  const [aisleForm, setAisleForm] = useState({ aisleRows: '', aisleCols: '' });
+  const [aisleSaving, setAisleSaving] = useState(false);
+
   const goToSeats = (hall) => {
-    setSelectedHall(hall); setSeats([]); setGenForm(null); setSeatError(''); setSeatNotice('');
+    setSelectedHall(hall);
+    setAisleForm({ aisleRows: hall?.aisleRows || '', aisleCols: hall?.aisleCols || '' });
+    setSeats([]); setGenForm(null); setEditingSeat(null); setSeatError(''); setSeatNotice('');
     setView('seats');
+  };
+
+  const saveAisles = async (e) => {
+    e.preventDefault();
+    if (!selectedHall) return;
+    setAisleSaving(true); setSeatError(''); setSeatNotice('');
+    try {
+      const { data } = await adminApi.updateHallAisles(selectedHall.id, {
+        aisleRows: aisleForm.aisleRows.trim().toUpperCase(),
+        aisleCols: aisleForm.aisleCols.trim(),
+      });
+      const res = data?.data ?? data;
+      if (res?.hall) {
+        setSelectedHall(res.hall);
+        setAisleForm({ aisleRows: res.hall.aisleRows || '', aisleCols: res.hall.aisleCols || '' });
+      }
+      if (Array.isArray(res?.seats)) setSeats(res.seats);
+      setSeatNotice('Đã cập nhật lối đi ngang & dọc thành công.');
+    } catch (err) { setSeatError(cinemaErr(err)); }
+    finally { setAisleSaving(false); }
   };
 
   // ======= VIEW: SEATS =======
@@ -919,6 +944,12 @@ export function ManageCinemasPage() {
         rows: Number(genForm.rows),
         cols: Number(genForm.cols),
         defaultSeatTypeId: Number(genForm.defaultSeatTypeId),
+        aisleRows: (genForm.aisleRows || '').trim().toUpperCase(),
+        aisleCols: (genForm.aisleCols || '').trim(),
+      });
+      setAisleForm({
+        aisleRows: (genForm.aisleRows || '').trim().toUpperCase(),
+        aisleCols: (genForm.aisleCols || '').trim(),
       });
       setSeatNotice('Đã tạo ghế tự động thành công.');
       setGenForm(null);
@@ -1155,6 +1186,8 @@ export function ManageCinemasPage() {
             <label className="text-sm">Số hàng *<input required type="number" min="1" max="30" className={inputCls} value={genForm.rows} onChange={e => setGenForm(f => ({ ...f, rows: e.target.value }))} /></label>
             <label className="text-sm">Số cột *<input required type="number" min="1" max="30" className={inputCls} value={genForm.cols} onChange={e => setGenForm(f => ({ ...f, cols: e.target.value }))} /></label>
             <label className="text-sm">ID loại ghế mặc định<input required type="number" min="1" className={inputCls} value={genForm.defaultSeatTypeId} onChange={e => setGenForm(f => ({ ...f, defaultSeatTypeId: e.target.value }))} /></label>
+            <label className="text-sm">Lối đi ngang sau hàng (VD: D, G)<input type="text" placeholder="D, G" className={inputCls} value={genForm.aisleRows || ''} onChange={e => setGenForm(f => ({ ...f, aisleRows: e.target.value }))} /></label>
+            <label className="text-sm">Lối đi dọc sau cột (VD: 3, 8)<input type="text" placeholder="3, 8" className={inputCls} value={genForm.aisleCols || ''} onChange={e => setGenForm(f => ({ ...f, aisleCols: e.target.value }))} /></label>
           </fieldset>
           <p className="text-xs text-zinc-400">Sẽ tạo <strong className="text-white">{(Number(genForm.rows) || 0) * (Number(genForm.cols) || 0)}</strong> ghế.</p>
           <div className="flex gap-3">
@@ -1173,6 +1206,37 @@ export function ManageCinemasPage() {
 
       {seatLoading ? <p className="text-zinc-400 text-sm">Đang tải sơ đồ ghế…</p> : seats.length > 0 && (
         <div className="space-y-4">
+          {/* Aisle Configuration Bar */}
+          <form onSubmit={saveAisles} className="bg-[#141418] border border-zinc-800 rounded-xl p-4 flex flex-wrap items-end gap-3">
+            <label className="text-xs text-zinc-300 flex-1 min-w-[180px]">
+              Lối đi ngang sau hàng (cách nhau dấu phẩy, VD: D, G)
+              <input
+                type="text"
+                value={aisleForm.aisleRows}
+                onChange={(e) => setAisleForm((prev) => ({ ...prev, aisleRows: e.target.value }))}
+                placeholder="VD: D, G"
+                className="block mt-1 w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-white"
+              />
+            </label>
+            <label className="text-xs text-zinc-300 flex-1 min-w-[180px]">
+              Lối đi dọc sau cột (cách nhau dấu phẩy, VD: 3, 8)
+              <input
+                type="text"
+                value={aisleForm.aisleCols}
+                onChange={(e) => setAisleForm((prev) => ({ ...prev, aisleCols: e.target.value }))}
+                placeholder="VD: 3, 8"
+                className="block mt-1 w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-white"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={aisleSaving}
+              className="bg-zinc-800 hover:bg-red-600 text-white text-xs font-semibold px-4 py-2 rounded-lg border border-zinc-700 hover:border-red-500 transition disabled:opacity-50 cursor-pointer"
+            >
+              {aisleSaving ? 'Đang lưu...' : 'Lưu lối đi'}
+            </button>
+          </form>
+
           {/* Legend */}
           <div className="flex items-center gap-4 text-xs flex-wrap">
             <span className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-emerald-700 border border-emerald-500 inline-block" />Standard</span>
@@ -1229,45 +1293,75 @@ export function ManageCinemasPage() {
           <div className="text-center py-2 bg-zinc-800 rounded text-xs text-zinc-400 tracking-widest">── MÀN HÌNH ──</div>
           {/* Seat grid by row */}
           <div className="space-y-2 overflow-x-auto pb-2">
-            {sortedRows.map(row => (
-              <div key={row} className="flex items-center gap-2">
-                <span className="w-6 text-xs text-zinc-500 font-mono shrink-0 text-right">{row}</span>
-                <div className="flex gap-1 flex-wrap">
-                  {seatsByRow[row].sort((a, b) => (a.seatCol ?? 0) - (b.seatCol ?? 0)).map(seat => {
-                    const isActive = seat.status?.toLowerCase() === SEAT_STATUS_ACTIVE;
-                    const typeName = seat.seatType?.name?.toLowerCase() || '';
-                    const isVip = typeName.includes('vip');
-                    const isCouple = typeName.includes('couple') || typeName.includes('đôi');
-                    const label = (seat.seatRow ?? row) + (seat.seatCol ?? '');
-                    const isSelected = editingSeat?.id === seat.id;
-                    return (
-                      <button
-                        key={seat.id}
-                        title={`${label} · ${seat.seatType?.name ?? 'Standard'} · ${seat.status}`}
-                        onClick={() => setEditingSeat({
-                          id: seat.id,
-                          label,
-                          seatTypeId: seat.seatType?.id || seatTypes[0]?.id || 1,
-                          status: (seat.status || 'active').toLowerCase(),
-                        })}
-                        className={`w-9 h-9 rounded text-[10px] font-mono font-bold border transition-all disabled:opacity-50 cursor-pointer
-                          ${isSelected ? 'ring-2 ring-amber-400 scale-105' : ''}
-                          ${isActive
-                            ? isCouple
-                              ? 'bg-purple-700 border-purple-500 text-white hover:bg-purple-600'
-                              : isVip
-                                ? 'bg-blue-700 border-blue-500 text-white hover:bg-blue-600'
-                                : 'bg-emerald-700 border-emerald-500 text-white hover:bg-emerald-600'
-                            : 'bg-zinc-700 border-zinc-600 text-zinc-400 hover:bg-zinc-600'
-                          }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
+            {(() => {
+              const aisleRowSet = new Set(
+                (aisleForm.aisleRows || '')
+                  .split(/[,;\s]+/)
+                  .map((s) => s.trim().toUpperCase())
+                  .filter(Boolean)
+              );
+              const aisleColSet = new Set(
+                (aisleForm.aisleCols || '')
+                  .split(/[,;\s]+/)
+                  .map((s) => Number(s.trim()))
+                  .filter((n) => Number.isFinite(n) && n > 0)
+              );
+              return sortedRows.map(row => (
+                <div key={row}>
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 text-xs text-zinc-500 font-mono shrink-0 text-right">{row}</span>
+                    <div className="flex gap-1 items-center">
+                      {seatsByRow[row].sort((a, b) => (a.seatCol ?? 0) - (b.seatCol ?? 0)).map(seat => {
+                        const isActive = seat.status?.toLowerCase() === SEAT_STATUS_ACTIVE;
+                        const typeName = seat.seatType?.name?.toLowerCase() || '';
+                        const isVip = typeName.includes('vip');
+                        const isCouple = typeName.includes('couple') || typeName.includes('đôi');
+                        const label = (seat.seatRow ?? row) + (seat.seatCol ?? '');
+                        const isSelected = editingSeat?.id === seat.id;
+                        const hasVerticalAisle = aisleColSet.has(Number(seat.seatCol));
+                        return (
+                          <div key={seat.id} className="flex items-center">
+                            <button
+                              title={`${label} · ${seat.seatType?.name ?? 'Standard'} · ${seat.status}`}
+                              onClick={() => setEditingSeat({
+                                id: seat.id,
+                                label,
+                                seatTypeId: seat.seatType?.id || seatTypes[0]?.id || 1,
+                                status: (seat.status || 'active').toLowerCase(),
+                              })}
+                              className={`w-9 h-9 rounded text-[10px] font-mono font-bold border transition-all disabled:opacity-50 cursor-pointer
+                                ${isSelected ? 'ring-2 ring-amber-400 scale-105' : ''}
+                                ${isActive
+                                  ? isCouple
+                                    ? 'bg-purple-700 border-purple-500 text-white hover:bg-purple-600'
+                                    : isVip
+                                      ? 'bg-blue-700 border-blue-500 text-white hover:bg-blue-600'
+                                      : 'bg-emerald-700 border-emerald-500 text-white hover:bg-emerald-600'
+                                  : 'bg-zinc-700 border-zinc-600 text-zinc-400 hover:bg-zinc-600'
+                                }`}
+                            >
+                              {label}
+                            </button>
+                            {hasVerticalAisle && (
+                              <div className="w-7 h-9 flex items-center justify-center text-[10px] text-zinc-500 font-mono select-none" title="Lối đi dọc">
+                                ┊
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  {aisleRowSet.has(row.toUpperCase()) && (
+                    <div className="my-2.5 ml-8 flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-zinc-500">
+                      <span className="h-px flex-1 border-t border-dashed border-zinc-700" />
+                      <span>Lối đi ngang</span>
+                      <span className="h-px flex-1 border-t border-dashed border-zinc-700" />
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              ));
+            })()}
           </div>
         </div>
       )}
@@ -1623,7 +1717,7 @@ export const ManageUsersPage = () => {
 
 const promoError = (e) => e?.response?.data?.message || e?.response?.data?.error?.message || e?.message || 'Không thể thực hiện thao tác';
 const emptyPromo = () => ({
-  code: '', name: '', discountType: 'PERCENTAGE', discountValue: '',
+  code: '', name: '', imageUrl: '', discountType: 'PERCENTAGE', discountValue: '',
   maxDiscountAmount: '', minOrderAmount: '', maxUsage: '', startDate: '', endDate: '', isActive: true,
 });
 
@@ -1685,6 +1779,7 @@ export const ManagePromotionsPage = () => {
     setForm({
       code: p.code || '',
       name: p.description || p.name || '',
+      imageUrl: p.imageUrl || '',
       discountType: p.discountType === 'amount' ? 'FIXED_AMOUNT' : 'PERCENTAGE',
       discountValue: p.discountValue != null ? String(p.discountValue) : String(p.discountPercent ?? ''),
       maxDiscountAmount: p.maxDiscountAmount != null ? String(p.maxDiscountAmount) : '',
@@ -1716,6 +1811,7 @@ export const ManagePromotionsPage = () => {
     const payload = {
       code: form.code.trim().toUpperCase(),
       description: form.name.trim(),
+      imageUrl: form.imageUrl?.trim() || null,
       discountType: form.discountType === 'PERCENTAGE' ? 'percent' : 'amount',
       discountValue: Number(form.discountValue),
       maxDiscountAmount: form.maxDiscountAmount ? Number(form.maxDiscountAmount) : null,
@@ -1882,6 +1978,33 @@ export const ManagePromotionsPage = () => {
                 className={inputCls} placeholder="VD: Chào bạn mới - Giảm 20k đơn từ 100k"
               />
             </label>
+
+            {/* Banner Image */}
+            <div className="md:col-span-2 space-y-2">
+              <label className="text-sm block">
+                Ảnh Banner Voucher (URL hoặc chọn từ Thư viện Media S3)
+                <input
+                  type="text" maxLength={500}
+                  value={form.imageUrl}
+                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                  className={inputCls} placeholder="https://... hoặc chọn từ thư viện bên dưới"
+                />
+              </label>
+              <MediaPicker
+                label="Chọn / Tải lên Banner Voucher"
+                mediaType="IMAGE"
+                category="BANNER"
+                onSelect={(asset) => {
+                  const url = asset?.url || asset?.presignedUrl || asset?.imageUrl || '';
+                  if (url) setForm((prev) => ({ ...prev, imageUrl: url }));
+                }}
+              />
+              {form.imageUrl && (
+                <div className="relative w-full max-w-md h-32 rounded-xl overflow-hidden border border-zinc-700 bg-zinc-900">
+                  <img src={form.imageUrl} alt="Banner voucher preview" className="w-full h-full object-cover" />
+                </div>
+              )}
+            </div>
 
             {/* Discount Type */}
             <label className="text-sm">
