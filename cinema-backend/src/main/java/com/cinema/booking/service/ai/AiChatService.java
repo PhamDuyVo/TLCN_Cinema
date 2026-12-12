@@ -29,7 +29,6 @@ public class AiChatService {
     @Value("${app.ai.provider:mock}")
     private String configuredProvider = "mock";
 
-    @Transactional
     public ChatResponse chat(Long userId, ChatRequest request) {
         String sessionId = normalizeSessionId(request.getSessionId());
         String cleanMessage = request.getMessage().trim();

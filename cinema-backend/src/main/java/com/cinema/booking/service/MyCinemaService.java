@@ -41,6 +41,8 @@ public class MyCinemaService {
         User user = getUserOrThrow(userId);
         List<Booking> allBookings = bookingRepository.findByUserIdOrderByCreatedAtDesc(userId);
         Map<Long, Cinema> cinemaMap = loadCinemaMap(allBookings);
+        Map<Long, List<Ticket>> ticketsMap = loadTicketsMap(allBookings);
+        Map<Long, List<BookingCombo>> combosMap = loadCombosMap(allBookings);
         LocalDateTime now = LocalDateTime.now();
 
         List<Booking> paidBookings = allBookings.stream()
@@ -48,7 +50,7 @@ public class MyCinemaService {
                 .toList();
 
         long totalTickets = paidBookings.stream()
-                .mapToLong(b -> b.getTickets() != null ? b.getTickets().size() : 0)
+                .mapToLong(b -> ticketsMap.getOrDefault(b.getId(), List.of()).size())
                 .sum();
 
         long distinctMovies = paidBookings.stream()
@@ -77,7 +79,7 @@ public class MyCinemaService {
         TicketWalletBookingDto nextScreening = paidBookings.stream()
                 .filter(b -> b.getShowtime() != null && b.getShowtime().getStartTime() != null && b.getShowtime().getStartTime().isAfter(now))
                 .min(Comparator.comparing(b -> b.getShowtime().getStartTime()))
-                .map(b -> mapBookingToWalletDto(b, cinemaMap, now))
+                .map(b -> mapBookingToWalletDto(b, cinemaMap, ticketsMap.getOrDefault(b.getId(), List.of()), combosMap.getOrDefault(b.getId(), List.of()), now))
                 .orElse(null);
 
         List<WatchlistMovieDto> latestWatchlist = watchlistService.getWatchlist(userId).stream()
@@ -86,7 +88,7 @@ public class MyCinemaService {
 
         List<TicketWalletBookingDto> recentActivity = allBookings.stream()
                 .limit(3)
-                .map(b -> mapBookingToWalletDto(b, cinemaMap, now))
+                .map(b -> mapBookingToWalletDto(b, cinemaMap, ticketsMap.getOrDefault(b.getId(), List.of()), combosMap.getOrDefault(b.getId(), List.of()), now))
                 .toList();
 
         return OverviewResponse.builder()
@@ -112,9 +114,11 @@ public class MyCinemaService {
         HoldService.requireUser(userId);
         List<Booking> allBookings = bookingRepository.findByUserIdOrderByCreatedAtDesc(userId);
         Map<Long, Cinema> cinemaMap = loadCinemaMap(allBookings);
+        Map<Long, List<Ticket>> ticketsMap = loadTicketsMap(allBookings);
+        Map<Long, List<BookingCombo>> combosMap = loadCombosMap(allBookings);
         LocalDateTime now = LocalDateTime.now();
         return allBookings.stream()
-                .map(b -> mapBookingToWalletDto(b, cinemaMap, now))
+                .map(b -> mapBookingToWalletDto(b, cinemaMap, ticketsMap.getOrDefault(b.getId(), List.of()), combosMap.getOrDefault(b.getId(), List.of()), now))
                 .toList();
     }
 
@@ -127,6 +131,7 @@ public class MyCinemaService {
                 .toList();
 
         Map<Long, Cinema> cinemaMap = loadCinemaMap(paidBookings);
+        Map<Long, List<Ticket>> ticketsMap = loadTicketsMap(paidBookings);
         List<PassportStampDto> stamps = new ArrayList<>();
         Map<Long, List<Booking>> byCinema = new LinkedHashMap<>();
         Map<String, Long> genreCounts = new HashMap<>();
@@ -147,7 +152,7 @@ public class MyCinemaService {
                 byCinema.computeIfAbsent(cinemaId, k -> new ArrayList<>()).add(b);
             }
 
-            boolean checkedIn = b.getTickets().stream().anyMatch(t -> "used".equalsIgnoreCase(t.getStatus()));
+            boolean checkedIn = ticketsMap.getOrDefault(b.getId(), List.of()).stream().anyMatch(t -> "used".equalsIgnoreCase(t.getStatus()));
             stamps.add(PassportStampDto.builder()
                     .movieId(m.getId())
                     .movieTitle(m.getTitle())
@@ -370,7 +375,13 @@ public class MyCinemaService {
         }
     }
 
-    private TicketWalletBookingDto mapBookingToWalletDto(Booking b, Map<Long, Cinema> cinemaMap, LocalDateTime now) {
+    private TicketWalletBookingDto mapBookingToWalletDto(
+            Booking b,
+            Map<Long, Cinema> cinemaMap,
+            List<Ticket> bookingTickets,
+            List<BookingCombo> bookingCombos,
+            LocalDateTime now
+    ) {
         Showtime s = b.getShowtime();
         Movie m = s != null ? s.getMovie() : null;
         Long cinemaId = (s != null && s.getHall() != null) ? s.getHall().getCinemaId() : null;
@@ -386,7 +397,7 @@ public class MyCinemaService {
             timeBucket = "PENDING";
         }
 
-        List<TicketDto> ticketDtos = b.getTickets().stream().map(t -> TicketDto.builder()
+        List<TicketDto> ticketDtos = bookingTickets.stream().map(t -> TicketDto.builder()
                 .id(t.getId())
                 .ticketCode("paid".equalsIgnoreCase(b.getStatus()) ? t.getTicketCode() : null)
                 .seatNumber(t.getSeat() != null ? t.getSeat().getSeatNumber() : "")
@@ -397,7 +408,7 @@ public class MyCinemaService {
                         : ("cancelled".equalsIgnoreCase(t.getStatus()) ? "CANCELLED" : "PENDING_PAYMENT"))
                 .build()).toList();
 
-        List<ComboItemDto> comboDtos = b.getCombos() == null ? List.of() : b.getCombos().stream()
+        List<ComboItemDto> comboDtos = bookingCombos.stream()
                 .map(bc -> ComboItemDto.builder()
                         .name(bc.getCombo() != null ? bc.getCombo().getName() : "Combo")
                         .quantity(bc.getQuantity())
@@ -418,7 +429,7 @@ public class MyCinemaService {
                 .cinemaAddress(c != null ? c.getAddress() : "")
                 .hallName(s != null && s.getHall() != null ? s.getHall().getName() : "")
                 .showtimeStart(s != null ? s.getStartTime() : null)
-                .seatNumbers(b.getTickets().stream().map(t -> t.getSeat() != null ? t.getSeat().getSeatNumber() : "").toList())
+                .seatNumbers(bookingTickets.stream().map(t -> t.getSeat() != null ? t.getSeat().getSeatNumber() : "").toList())
                 .combos(comboDtos)
                 .totalAmount(b.getTotalAmount())
                 .discountAmount(b.getDiscountAmount())
@@ -430,6 +441,30 @@ public class MyCinemaService {
                 .createdAt(b.getCreatedAt())
                 .tickets(ticketDtos)
                 .build();
+    }
+
+    private Map<Long, List<Ticket>> loadTicketsMap(List<Booking> bookings) {
+        List<Long> ids = bookings.stream().map(Booking::getId).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) return Map.of();
+        Map<Long, List<Ticket>> map = new HashMap<>();
+        for (Object[] row : bookingRepository.findTicketsGroupedByBookingIds(ids)) {
+            Long bookingId = (Long) row[0];
+            Ticket ticket = (Ticket) row[1];
+            map.computeIfAbsent(bookingId, k -> new ArrayList<>()).add(ticket);
+        }
+        return map;
+    }
+
+    private Map<Long, List<BookingCombo>> loadCombosMap(List<Booking> bookings) {
+        List<Long> ids = bookings.stream().map(Booking::getId).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) return Map.of();
+        Map<Long, List<BookingCombo>> map = new HashMap<>();
+        for (Object[] row : bookingRepository.findCombosGroupedByBookingIds(ids)) {
+            Long bookingId = (Long) row[0];
+            BookingCombo combo = (BookingCombo) row[1];
+            map.computeIfAbsent(bookingId, k -> new ArrayList<>()).add(combo);
+        }
+        return map;
     }
 
     private Map<Long, Cinema> loadCinemaMap(List<Booking> bookings) {

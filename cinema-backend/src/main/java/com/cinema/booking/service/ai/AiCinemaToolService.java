@@ -11,6 +11,7 @@ import com.cinema.booking.entity.Promotion;
 import com.cinema.booking.service.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -36,6 +37,7 @@ public class AiCinemaToolService {
         return movieService.getAllMovies(status);
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MovieDetailDto getMovieById(Long movieId) {
         if (movieId == null) return null;
         try {
@@ -111,6 +113,7 @@ public class AiCinemaToolService {
                 .toList();
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public CinemaDto getCinemaById(Long cinemaId) {
         if (cinemaId == null) return null;
         try {
@@ -196,12 +199,16 @@ public class AiCinemaToolService {
         );
 
         if (userId != null) {
-            List<TicketWalletBookingDto> bookings = getCustomerBookings(userId);
-            sb.append("\n=== VE CUA KHACH HANG ===\n");
-            bookings.stream().limit(5).forEach(b ->
-                    sb.append(String.format("- code=%s | %s | %s | %s | bucket=%s%n",
-                            b.getBookingCode(), b.getMovieTitle(), b.getCinemaName(), b.getShowtimeStart(), b.getTimeBucket()))
-            );
+            try {
+                List<TicketWalletBookingDto> bookings = getCustomerBookings(userId);
+                sb.append("\n=== VE CUA KHACH HANG ===\n");
+                bookings.stream().limit(5).forEach(b ->
+                        sb.append(String.format("- code=%s | %s | %s | %s | bucket=%s%n",
+                                b.getBookingCode(), b.getMovieTitle(), b.getCinemaName(), b.getShowtimeStart(), b.getTimeBucket()))
+                );
+            } catch (Exception ignored) {
+                // Keep chatbot responsive even if customer booking history has orphaned legacy rows
+            }
         }
         return sb.toString();
     }
