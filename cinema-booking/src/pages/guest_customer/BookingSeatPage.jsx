@@ -58,7 +58,7 @@ function BookingSession({ showtimeId }) {
       const [seats, current, comboList] = await Promise.all([
         showtimeApi.getShowtimeSeats(showtimeId).then(dataOf),
         showtimeApi.getHold(showtimeId).then(dataOf),
-        bookingApi.getCombos().then(dataOf).catch(() => []),
+        bookingApi.getCombos({ showtimeId }).then(dataOf).catch(() => []),
       ]);
 
       if (!alive.current) return;
@@ -76,7 +76,23 @@ function BookingSession({ showtimeId }) {
           })
         );
       }
-      if (Array.isArray(comboList)) setCombos(comboList);
+      if (Array.isArray(comboList)) {
+        const availableCombos = comboList.filter((c) => c.isAvailable !== false);
+        setCombos(availableCombos);
+        const availableIds = new Set(availableCombos.map((c) => String(c.id)));
+        setQuantities((prev) => {
+          let changed = false;
+          const next = {};
+          for (const [cid, qty] of Object.entries(prev)) {
+            if (qty > 0 && !availableIds.has(String(cid))) {
+              changed = true;
+            } else {
+              next[cid] = qty;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
       setOnline(true);
       setError('');
     } catch (e) {

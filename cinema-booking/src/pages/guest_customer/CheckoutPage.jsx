@@ -34,6 +34,7 @@ function CheckoutSession({ showtimeId }) {
   const navigate = useNavigate();
   const [context, setContext] = useState(null);
   const [combos, setCombos] = useState([]);
+  const [combosLoaded, setCombosLoaded] = useState(false);
   const [promotions, setPromotions] = useState([]);
   const [quantities, setQuantities] = useState(() => {
     try {
@@ -70,14 +71,15 @@ function CheckoutSession({ showtimeId }) {
         const [map, hold, products, promoList] = await Promise.all([
           showtimeApi.getShowtimeSeats(showtimeId).then(dataOf),
           showtimeApi.getHold(showtimeId).then(dataOf),
-          bookingApi.getCombos().then(dataOf),
+          bookingApi.getCombos({ showtimeId }).then(dataOf),
           bookingApi.getPromotions
             ? bookingApi.getPromotions().then(dataOf).catch(() => [])
             : Promise.resolve([]),
         ]);
         if (active) {
           setContext({ ...map, hold: timedHold(hold) });
-          setCombos(products);
+          setCombos(Array.isArray(products) ? products.filter((c) => c.isAvailable !== false) : []);
+          setCombosLoaded(true);
           if (Array.isArray(promoList)) setPromotions(promoList);
           setOnline(true);
           setError('');
@@ -188,7 +190,38 @@ function CheckoutSession({ showtimeId }) {
     ? (Number(currentQuote.finalAmount) / 25400).toFixed(2)
     : '0.00';
 
+  const availableComboIds = new Set(
+    (combos || []).filter((c) => c.isAvailable !== false).map((c) => Number(c.id))
+  );
+  const invalidComboIds = combosLoaded
+    ? Object.entries(quantities)
+        .filter(([, qty]) => Number(qty) > 0)
+        .map(([id]) => Number(id))
+        .filter((id) => !availableComboIds.has(id))
+    : [];
+  const hasInvalidCombo = invalidComboIds.length > 0;
+
+  const removeInvalidCombos = () => {
+    setQuantities((prev) => {
+      const next = { ...prev };
+      for (const id of invalidComboIds) {
+        delete next[id];
+        delete next[String(id)];
+      }
+      try {
+        sessionStorage.setItem('selected_combos', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setQuoteError('');
+    setError('');
+  };
+
   async function submit() {
+    if (hasInvalidCombo) {
+      setError('Combo bạn chọn không hợp lệ, vui lòng chọn combo khác');
+      return;
+    }
     if (submittingRef.current || !validHold || !online || !currentQuote) return;
     submittingRef.current = true;
     setSubmitting(true);
@@ -333,6 +366,23 @@ function CheckoutSession({ showtimeId }) {
                 <h2 className="font-semibold text-[#F5F3EF] mb-4 text-base">
                   Combo bắp nước
                 </h2>
+                {hasInvalidCombo && (
+                  <div
+                    role="alert"
+                    className="mb-4 p-3.5 rounded-xl bg-red-950/70 border border-red-700/80 text-red-200 text-sm flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <span className="font-medium">
+                      Combo bạn chọn không hợp lệ, vui lòng chọn combo khác
+                    </span>
+                    <button
+                      type="button"
+                      onClick={removeInvalidCombos}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer shrink-0"
+                    >
+                      Bỏ combo không hợp lệ
+                    </button>
+                  </div>
+                )}
                 {!combos.length && <p className="text-[#71717A] text-xs">Chưa có combo khả dụng.</p>}
                 <div className="space-y-3">
                   {combos.map((combo) => (

@@ -39,3 +39,5 @@ cinema-server-node-backup/
 # Keep internal planning notes out of the public repository
 CONG_VIEC_NGHIEM_DUY.md
 KE_HOACH_PHAN_CONG_VA_COMMIT.md
+*.xlsx
+*.xls

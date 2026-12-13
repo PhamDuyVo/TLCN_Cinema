@@ -41,6 +41,8 @@ public class StaffService {
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
     private final FoodComboRepository foodComboRepository;
+    private final CinemaComboAvailabilityRepository cinemaComboAvailabilityRepository;
+    private final FoodComboService foodComboService;
     private final PromotionRepository promotionRepository;
     private final HoldService holdService;
     private final EmailService emailService;
@@ -81,6 +83,12 @@ public class StaffService {
         return new StaffContext(staff, cinema);
     }
 
+    private void requireCinemaActive(Cinema cinema) {
+        if (cinema == null || !"active".equalsIgnoreCase(cinema.getStatus())) {
+            throw new IllegalArgumentException("Admin đang khóa rạp, hãy đợi thông báo mới nhất.");
+        }
+    }
+
     @Transactional(readOnly = true)
     public StaffProfileDto getProfile(Long userId, Long cinemaId) {
         StaffContext ctx = resolveStaffContext(userId, cinemaId);
@@ -93,6 +101,7 @@ public class StaffService {
                 .cinemaName(ctx.cinema().getName())
                 .cinemaAddress(ctx.cinema().getAddress())
                 .cinemaCity(ctx.cinema().getCity())
+                .cinemaStatus(ctx.cinema().getStatus())
                 .build();
     }
 
@@ -222,6 +231,7 @@ public class StaffService {
             throw new IllegalArgumentException("Vui lòng chọn suất chiếu");
         }
         StaffContext ctx = resolveStaffContext(staffId, null);
+        requireCinemaActive(ctx.cinema());
         String method = normalizePosMethod(req.getPaymentMethod());
 
         Showtime show = holdService.lock(req.getShowtimeId());
@@ -275,9 +285,8 @@ public class StaffService {
                 }
                 FoodCombo combo = foodComboRepository.findById(item.getComboId())
                         .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy combo ID: " + item.getComboId()));
-                if (!"active".equalsIgnoreCase(combo.getStatus())
-                        || !Boolean.TRUE.equals(foodComboRepository.isAvailable(combo.getId()))) {
-                    throw new IllegalArgumentException("Combo " + combo.getName() + " hiện đang tạm hết");
+                if (!foodComboService.isComboAvailableAtCinema(combo, ctx.cinema().getId())) {
+                    throw new IllegalArgumentException("Combo " + combo.getName() + " hiện đang tạm hết tại rạp này");
                 }
                 comboAmount = comboAmount.add(combo.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
                 bookingCombos.add(BookingCombo.builder()
@@ -597,6 +606,7 @@ public class StaffService {
         if (!Objects.equals(bookingCinemaId, ctx.cinema().getId())) {
             throw new IllegalArgumentException("Đơn đặt vé không thuộc cụm rạp của bạn");
         }
+        requireCinemaActive(ctx.cinema());
         String status = booking.getStatus() != null ? booking.getStatus().toUpperCase(Locale.ROOT) : "";
         if (!"PENDING_PAYMENT".equals(status) && !"PENDING".equals(status)) {
             throw new IllegalArgumentException("Chỉ có thể thu tiền cho đơn đang chờ thanh toán (hiện tại: " + status + ")");
@@ -681,8 +691,77 @@ public class StaffService {
         return mapBookingToDto(booking, method, cashReceived, changeAmount, Set.of());
     }
 
+    @Transactional(readOnly = true)
+    public List<FoodCombo> getPosCombos(Long userId, Long cinemaId) {
+        StaffContext ctx = resolveStaffContext(userId, cinemaId);
+        Long resolvedCinemaId = ctx.cinema().getId();
+        Map<Long, Boolean> cinemaOverrides = cinemaComboAvailabilityRepository.findByCinemaId(resolvedCinemaId).stream()
+                .collect(Collectors.toMap(
+                        CinemaComboAvailability::getComboId,
+                        row -> Boolean.TRUE.equals(row.getIsAvailable()),
+                        (a, b) -> b));
+
+        return foodComboRepository.findAll().stream()
+                .filter(c -> !"deleted".equalsIgnoreCase(c.getStatus()))
+                .map(c -> {
+                    boolean globalAvail = "active".equalsIgnoreCase(c.getStatus()) && Boolean.TRUE.equals(c.getIsAvailable());
+                    boolean effectiveAvail = globalAvail && cinemaOverrides.getOrDefault(c.getId(), true);
+                    return FoodCombo.builder()
+                            .id(c.getId())
+                            .name(c.getName())
+                            .description(c.getDescription())
+                            .category(c.getCategory())
+                            .price(c.getPrice())
+                            .imageUrl(c.getImageUrl())
+                            .isAvailable(effectiveAvail)
+                            .status(c.getStatus())
+                            .build();
+                })
+                .toList();
+    }
+
+    public FoodCombo togglePosComboAvailability(Long userId, Long comboId, Boolean requestedAvailable, Long cinemaId) {
+        StaffContext ctx = resolveStaffContext(userId, cinemaId);
+        requireCinemaActive(ctx.cinema());
+
+        FoodCombo combo = foodComboRepository.findById(comboId)
+                .orElseThrow(() -> new IllegalArgumentException("Combo không tồn tại"));
+
+        boolean globalAvail = "active".equalsIgnoreCase(combo.getStatus()) && Boolean.TRUE.equals(combo.getIsAvailable());
+        Long resolvedCinemaId = ctx.cinema().getId();
+        CinemaComboAvailability record = cinemaComboAvailabilityRepository
+                .findByCinemaIdAndComboId(resolvedCinemaId, comboId)
+                .orElseGet(() -> CinemaComboAvailability.builder()
+                        .cinemaId(resolvedCinemaId)
+                        .comboId(comboId)
+                        .isAvailable(true)
+                        .build());
+
+        boolean currentEffective = globalAvail && Boolean.TRUE.equals(record.getIsAvailable());
+        boolean nextAvailable = requestedAvailable != null ? requestedAvailable : !currentEffective;
+
+        if (nextAvailable && !globalAvail) {
+            throw new IllegalArgumentException("Combo này đang bị Admin khóa trên toàn hệ thống, không thể mở bán.");
+        }
+
+        record.setIsAvailable(nextAvailable);
+        cinemaComboAvailabilityRepository.save(record);
+
+        return FoodCombo.builder()
+                .id(combo.getId())
+                .name(combo.getName())
+                .description(combo.getDescription())
+                .category(combo.getCategory())
+                .price(combo.getPrice())
+                .imageUrl(combo.getImageUrl())
+                .isAvailable(nextAvailable)
+                .status(combo.getStatus())
+                .build();
+    }
+
     public StaffBookingDto deliverCombos(Long staffId, Long bookingId) {
         StaffContext ctx = resolveStaffContext(staffId, null);
+        requireCinemaActive(ctx.cinema());
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn đặt vé"));
 

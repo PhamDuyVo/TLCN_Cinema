@@ -14,6 +14,7 @@ import {
   X,
   Banknote,
   CreditCard,
+  AlertTriangle,
 } from 'lucide-react';
 
 export const StaffLayout = () => {
@@ -27,19 +28,33 @@ export const StaffLayout = () => {
 
   useEffect(() => {
     let active = true;
-    staffApi
-      .getMe()
-      .then(dataOf)
-      .then((profile) => {
-        if (active) setStaffProfile(profile);
-      })
-      .catch(() => {
-        // fallback gracefully if offline during initial render
-      });
+    const loadProfile = () => {
+      staffApi
+        .getMe()
+        .then(dataOf)
+        .then((profile) => {
+          if (active) setStaffProfile(profile);
+        })
+        .catch(() => {
+          // fallback gracefully if offline during initial render
+        });
+    };
+    loadProfile();
+    const timer = setInterval(loadProfile, 10000);
+    const onVisible = () => {
+      if (!document.hidden) loadProfile();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
+
+  const isCinemaLocked = Boolean(
+    staffProfile?.cinemaStatus && staffProfile.cinemaStatus.toLowerCase() !== 'active'
+  );
 
   const openShiftModal = async () => {
     setShiftOpen(true);
@@ -133,8 +148,18 @@ export const StaffLayout = () => {
         </div>
       </header>
 
+      {isCinemaLocked && (
+        <div
+          role="alert"
+          className="print:hidden bg-amber-950/90 border-b border-amber-500/50 px-4 sm:px-6 py-3 text-amber-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2.5"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Admin đang khóa rạp, hãy đợi thông báo mới nhất.</span>
+        </div>
+      )}
+
       <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
-        <Outlet context={{ staffProfile }} />
+        <Outlet context={{ staffProfile, isCinemaLocked }} />
       </main>
 
       {/* Shift Summary Modal */}

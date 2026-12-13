@@ -19,8 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -43,11 +46,16 @@ public class AdminController {
     private final PaymentRepository paymentRepository;
     private final PromotionRepository promotionRepository;
     private final FoodComboRepository foodComboRepository;
+    private final CinemaComboAvailabilityRepository cinemaComboAvailabilityRepository;
     private final PasswordEncoder passwordEncoder;
     private final AdminStatsService adminStatsService;
     private final TicketRepository ticketRepository;
     private final ShowtimeSeatRepository showtimeSeatRepository;
     private final ApplicationEventPublisher eventPublisher;
+
+    private static final long SHOWTIME_CLEANING_BUFFER_MINUTES = 15L;
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter SHOWTIME_CLOCK_FMT = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
 
     @GetMapping("/movies")
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
@@ -86,17 +94,27 @@ public class AdminController {
     }
 
     @PostMapping("/showtimes")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Transactional
     public ResponseEntity<ApiResponse<Showtime>> createShowtime(@RequestBody Map<String, Object> payload) {
         Long movieId = Long.valueOf(payload.get("movieId").toString());
         Long hallId = Long.valueOf(payload.get("hallId").toString());
         LocalDateTime startTime = LocalDateTime.parse(payload.get("startTime").toString());
-        LocalDateTime endTime = LocalDateTime.parse(payload.get("endTime").toString());
         BigDecimal basePrice = new BigDecimal(payload.get("basePrice").toString());
+        if (basePrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Giá vé cơ bản không được âm");
+        }
 
         Movie movie = movieRepository.findById(movieId)
                 .orElseThrow(() -> new IllegalArgumentException("Phim không tồn tại"));
-        Hall hall = hallRepository.findById(hallId)
+        Hall hall = hallRepository.lockById(hallId)
                 .orElseThrow(() -> new IllegalArgumentException("Phòng chiếu không tồn tại"));
+
+        LocalDateTime endTime = (payload.get("endTime") != null && !payload.get("endTime").toString().isBlank())
+                ? LocalDateTime.parse(payload.get("endTime").toString())
+                : startTime.plusMinutes(movie.getDurationMinutes() != null && movie.getDurationMinutes() > 0 ? movie.getDurationMinutes() : 120);
+
+        validateShowtimeSlot(hall, movie, startTime, endTime, null, true);
 
         Showtime showtime = Showtime.builder()
                 .movie(movie)
@@ -109,6 +127,53 @@ public class AdminController {
 
         Showtime saved = showtimeRepository.save(showtime);
         return ResponseEntity.ok(ApiResponse.success("Thêm suất chiếu thành công!", saved));
+    }
+
+    private void validateShowtimeSlot(
+            Hall hall,
+            Movie movie,
+            LocalDateTime startTime,
+            LocalDateTime endTime,
+            Long excludeShowtimeId,
+            boolean requireFutureStart) {
+        if (!"active".equalsIgnoreCase(hall.getStatus())) {
+            throw new IllegalArgumentException("Phòng chiếu '" + hall.getName() + "' hiện không hoạt động");
+        }
+        Cinema cinema = hall.getCinemaId() != null
+                ? cinemaRepository.findById(hall.getCinemaId()).orElse(null)
+                : null;
+        if (cinema != null && !"active".equalsIgnoreCase(cinema.getStatus())) {
+            throw new IllegalArgumentException("Cụm rạp '" + cinema.getName() + "' đang bị khóa, không thể xếp suất chiếu");
+        }
+        if (startTime == null || endTime == null || !endTime.isAfter(startTime)) {
+            throw new IllegalArgumentException("Giờ kết thúc phải sau giờ bắt đầu");
+        }
+        if (requireFutureStart && !startTime.isAfter(LocalDateTime.now(VIETNAM_ZONE))) {
+            throw new IllegalArgumentException("Giờ bắt đầu suất chiếu phải ở tương lai");
+        }
+        if (movie != null && movie.getDurationMinutes() != null && movie.getDurationMinutes() > 0) {
+            long slotMinutes = Duration.between(startTime, endTime).toMinutes();
+            if (slotMinutes < movie.getDurationMinutes()) {
+                throw new IllegalArgumentException(
+                        "Thời lượng suất chiếu (" + slotMinutes + " phút) ngắn hơn thời lượng phim (" + movie.getDurationMinutes() + " phút)");
+            }
+        }
+
+        LocalDateTime effectiveStart = startTime.minusMinutes(SHOWTIME_CLEANING_BUFFER_MINUTES);
+        LocalDateTime effectiveEnd = endTime.plusMinutes(SHOWTIME_CLEANING_BUFFER_MINUTES);
+        List<Showtime> conflicts = showtimeRepository.findConflictingShowtimes(
+                hall.getId(), effectiveStart, effectiveEnd, excludeShowtimeId);
+        if (!conflicts.isEmpty()) {
+            Showtime first = conflicts.get(0);
+            String conflictMovie = first.getMovie() != null ? first.getMovie().getTitle() : "phim khác";
+            String cinemaLabel = cinema != null ? " (" + cinema.getName() + ")" : "";
+            throw new IllegalArgumentException(
+                    "Trùng giờ phòng chiếu: " + hall.getName() + cinemaLabel
+                            + " đã có suất chiếu phim \"" + conflictMovie + "\" từ "
+                            + first.getStartTime().format(SHOWTIME_CLOCK_FMT)
+                            + " đến " + first.getEndTime().format(SHOWTIME_CLOCK_FMT)
+                            + " (cần cách tối thiểu " + SHOWTIME_CLEANING_BUFFER_MINUTES + " phút dọn phòng).");
+        }
     }
 
     @GetMapping("/users")
@@ -328,10 +393,11 @@ public class AdminController {
                 .orElseThrow(() -> new IllegalArgumentException("Rạp chiếu không tồn tại"));
         int totalSeats = payload.get("totalSeats") != null
                 ? Integer.parseInt(payload.get("totalSeats").toString()) : 0;
+        Object rawType = payload.get("screenType") != null ? payload.get("screenType") : payload.get("hallType");
         Hall hall = Hall.builder()
                 .cinemaId(cinemaId)
                 .name(String.valueOf(payload.get("name")))
-                .screenType(payload.get("hallType") != null ? String.valueOf(payload.get("hallType")) : "2D")
+                .screenType(rawType != null && !String.valueOf(rawType).isBlank() ? String.valueOf(rawType) : "2D")
                 .totalSeats(totalSeats)
                 .status("active")
                 .build();
@@ -354,7 +420,8 @@ public class AdminController {
         Hall hall = hallRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Phòng chiếu không tồn tại"));
         if (payload.get("name") != null) hall.setName(String.valueOf(payload.get("name")));
-        if (payload.get("hallType") != null) hall.setScreenType(String.valueOf(payload.get("hallType")));
+        Object rawType = payload.get("screenType") != null ? payload.get("screenType") : payload.get("hallType");
+        if (rawType != null && !String.valueOf(rawType).isBlank()) hall.setScreenType(String.valueOf(rawType));
         if (payload.get("totalSeats") != null)
             hall.setTotalSeats(Integer.parseInt(payload.get("totalSeats").toString()));
         if (payload.get("status") != null) hall.setStatus(String.valueOf(payload.get("status")));
@@ -578,16 +645,34 @@ public class AdminController {
 
     @PutMapping("/showtimes/{id}")
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Transactional
     public ResponseEntity<ApiResponse<Showtime>> updateShowtime(@PathVariable Long id,
                                                                  @RequestBody Map<String, Object> payload) {
         Showtime showtime = showtimeRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Suất chiếu không tồn tại"));
-        if (payload.get("startTime") != null)
-            showtime.setStartTime(LocalDateTime.parse(payload.get("startTime").toString()));
-        if (payload.get("endTime") != null)
-            showtime.setEndTime(LocalDateTime.parse(payload.get("endTime").toString()));
-        if (payload.get("basePrice") != null)
-            showtime.setBasePrice(new BigDecimal(payload.get("basePrice").toString()));
+        LocalDateTime newStart = payload.get("startTime") != null
+                ? LocalDateTime.parse(payload.get("startTime").toString())
+                : showtime.getStartTime();
+        LocalDateTime newEnd = payload.get("endTime") != null
+                ? LocalDateTime.parse(payload.get("endTime").toString())
+                : showtime.getEndTime();
+        if (payload.get("basePrice") != null) {
+            BigDecimal price = new BigDecimal(payload.get("basePrice").toString());
+            if (price.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Giá vé cơ bản không được âm");
+            }
+            showtime.setBasePrice(price);
+        }
+
+        Hall hall = showtime.getHall() != null
+                ? hallRepository.lockById(showtime.getHall().getId()).orElse(showtime.getHall())
+                : null;
+        if (hall != null) {
+            validateShowtimeSlot(hall, showtime.getMovie(), newStart, newEnd, showtime.getId(), false);
+        }
+
+        showtime.setStartTime(newStart);
+        showtime.setEndTime(newEnd);
         Showtime saved = showtimeRepository.save(showtime);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật suất chiếu thành công!", saved));
     }
@@ -1287,9 +1372,11 @@ public class AdminController {
 
     @DeleteMapping("/combos/{id}")
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Transactional
     public ResponseEntity<ApiResponse<Void>> deleteCombo(@PathVariable Long id) {
         FoodCombo combo = foodComboRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Combo không tồn tại"));
+        cinemaComboAvailabilityRepository.deleteByComboId(id);
         foodComboRepository.delete(combo);
         return ResponseEntity.ok(ApiResponse.success("Đã xóa combo!", null));
     }

@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -44,20 +45,34 @@ public class AdminStatsService {
                 .collect(Collectors.toList());
 
         // Group by period key
-        DateTimeFormatter fmt = "month".equalsIgnoreCase(groupBy)
+        boolean byMonth = "month".equalsIgnoreCase(groupBy);
+        DateTimeFormatter fmt = byMonth
                 ? DateTimeFormatter.ofPattern("yyyy-MM")
                 : DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
         Map<String, List<Booking>> grouped = paid.stream()
                 .collect(Collectors.groupingBy(b -> b.getCreatedAt().format(fmt)));
 
-        // Sort periods and build result
-        List<String> sortedPeriods = new ArrayList<>(grouped.keySet());
-        Collections.sort(sortedPeriods);
+        // Build complete continuous period list (zero-fill missing days/months)
+        List<String> allPeriods = new ArrayList<>();
+        if (byMonth) {
+            YearMonth cur = YearMonth.from(from);
+            YearMonth endMonth = YearMonth.from(to);
+            while (!cur.isAfter(endMonth)) {
+                allPeriods.add(cur.format(fmt));
+                cur = cur.plusMonths(1);
+            }
+        } else {
+            LocalDate cur = from;
+            while (!cur.isAfter(to)) {
+                allPeriods.add(cur.format(fmt));
+                cur = cur.plusDays(1);
+            }
+        }
 
         List<Map<String, Object>> result = new ArrayList<>();
-        for (String period : sortedPeriods) {
-            List<Booking> periodBookings = grouped.get(period);
+        for (String period : allPeriods) {
+            List<Booking> periodBookings = grouped.getOrDefault(period, Collections.emptyList());
             BigDecimal revenue = periodBookings.stream()
                     .map(Booking::getFinalAmount)
                     .filter(Objects::nonNull)

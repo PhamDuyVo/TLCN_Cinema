@@ -30,6 +30,10 @@ import {
 export default function StaffPosPage() {
   const outlet = useOutletContext() || {};
   const staffProfile = outlet.staffProfile;
+  const isCinemaLocked = Boolean(
+    outlet.isCinemaLocked ??
+      (staffProfile?.cinemaStatus && staffProfile.cinemaStatus.toLowerCase() !== 'active')
+  );
 
   const [date, setDate] = useState(() => vietnamDate());
   const [movieQuery, setMovieQuery] = useState('');
@@ -94,6 +98,7 @@ export default function StaffPosPage() {
 
   const handleToggleComboStock = async (combo) => {
     setTogglingComboId(combo.id);
+    setError('');
     try {
       const next = !combo.isAvailable;
       await staffApi.toggleComboAvailability(combo.id, next);
@@ -101,8 +106,8 @@ export default function StaffPosPage() {
       if (!next) {
         setComboQuantities((q) => ({ ...q, [combo.id]: 0 }));
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setTogglingComboId(null);
     }
@@ -237,6 +242,10 @@ export default function StaffPosPage() {
 
   const handleConfirmPosBooking = async () => {
     if (!selectedShowtime || chosenSeats.length === 0 || submitting || cashInsufficient) return;
+    if (isCinemaLocked) {
+      setError('Admin đang khóa rạp, hãy đợi thông báo mới nhất.');
+      return;
+    }
     setSubmitting(true);
     setError('');
     try {
@@ -304,7 +313,12 @@ export default function StaffPosPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div
+        className={`grid grid-cols-1 lg:grid-cols-3 gap-6 items-start ${
+          isCinemaLocked ? 'pointer-events-none opacity-50 select-none' : ''
+        }`}
+        aria-disabled={isCinemaLocked ? 'true' : undefined}
+      >
         {/* Left 2 Columns: Showtimes + Seat Map + Combos */}
         <div className="lg:col-span-2 space-y-6">
           {/* 1. Showtime picker */}
@@ -803,12 +817,16 @@ export default function StaffPosPage() {
 
             <button
               type="button"
-              disabled={!chosenSeats.length || submitting || cashInsufficient}
+              disabled={isCinemaLocked || !chosenSeats.length || submitting || cashInsufficient}
               onClick={handleConfirmPosBooking}
               className="w-full py-3.5 rounded-xl bg-[#D71932] hover:bg-[#E52840] disabled:bg-[#17171C] disabled:text-[#71717A] text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed"
             >
               <Printer className="w-4 h-4" />
-              {submitting ? 'ĐANG XUẤT VÉ…' : 'XÁC NHẬN THANH TOÁN & IN VÉ'}
+              {isCinemaLocked
+                ? 'RẠP ĐANG BỊ KHÓA'
+                : submitting
+                ? 'ĐANG XUẤT VÉ…'
+                : 'XÁC NHẬN THANH TOÁN & IN VÉ'}
             </button>
           </div>
         </aside>

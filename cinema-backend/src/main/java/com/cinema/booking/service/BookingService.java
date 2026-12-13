@@ -35,6 +35,9 @@ public class BookingService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired(required = false)
+    private FoodComboService foodComboService;
+
+    @Autowired(required = false)
     private VnPayService vnPayService;
 
     @Value("${app.booking.payment-timeout-minutes:15}")
@@ -57,6 +60,7 @@ public class BookingService {
         List<BookingCombo> combos = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
 
+        Long showCinemaId = show.getHall() != null ? show.getHall().getCinemaId() : null;
         if (r.getCombos() != null) {
             for (ComboItemRequest item : r.getCombos()) {
                 if (item == null || item.getComboId() == null || item.getQuantity() == null
@@ -64,9 +68,12 @@ public class BookingService {
                     throw new IllegalArgumentException("Invalid or duplicate combo quantity (1-99 required)");
                 }
                 FoodCombo combo = foodComboRepository.findById(item.getComboId())
-                        .orElseThrow(() -> new IllegalArgumentException("Combo not found"));
-                if (!"active".equalsIgnoreCase(combo.getStatus()) || !Boolean.TRUE.equals(foodComboRepository.isAvailable(combo.getId()))) {
-                    throw new IllegalArgumentException("Combo unavailable");
+                        .orElseThrow(() -> new IllegalArgumentException("Combo bạn chọn không hợp lệ, vui lòng chọn combo khác"));
+                boolean comboAvailable = foodComboService != null
+                        ? foodComboService.isComboAvailableAtCinema(combo, showCinemaId)
+                        : ("active".equalsIgnoreCase(combo.getStatus()) && Boolean.TRUE.equals(foodComboRepository.isAvailable(combo.getId())));
+                if (!comboAvailable) {
+                    throw new IllegalArgumentException("Combo bạn chọn không hợp lệ, vui lòng chọn combo khác");
                 }
                 comboAmount = comboAmount.add(combo.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
                 combos.add(BookingCombo.builder().combo(combo).quantity(item.getQuantity()).unitPrice(combo.getPrice()).build());

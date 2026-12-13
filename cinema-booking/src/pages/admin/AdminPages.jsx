@@ -13,31 +13,39 @@ export const DashboardPage = () => {
   const [stats, setStats] = useState(null);
   const [revenueData, setRevenueData] = useState([]);
   const [topMovies, setTopMovies] = useState([]);
-  const [range, setRange] = useState('30d');
+  const [range, setRange] = useState('7d');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const toLocalDateStr = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
 
   const loadData = async (selectedRange = range) => {
     setLoading(true);
     setError('');
     try {
       const now = new Date();
-      let fromDate = new Date();
+      let fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       let groupBy = 'day';
 
       if (selectedRange === '7d') {
-        fromDate.setDate(now.getDate() - 7);
+        fromDate.setDate(fromDate.getDate() - 6);
         groupBy = 'day';
       } else if (selectedRange === '30d') {
-        fromDate.setDate(now.getDate() - 30);
+        fromDate.setDate(fromDate.getDate() - 29);
         groupBy = 'day';
       } else if (selectedRange === '3m') {
-        fromDate.setMonth(now.getMonth() - 3);
+        fromDate.setMonth(fromDate.getMonth() - 2);
+        fromDate.setDate(1);
         groupBy = 'month';
       }
 
-      const fromStr = fromDate.toISOString().split('T')[0];
-      const toStr = now.toISOString().split('T')[0];
+      const fromStr = toLocalDateStr(fromDate);
+      const toStr = toLocalDateStr(now);
 
       const [statsRes, revRes, moviesRes] = await Promise.all([
         adminApi.getDashboardStats(),
@@ -180,6 +188,24 @@ export const DashboardPage = () => {
             <div className="h-full flex items-center justify-center text-zinc-500 text-sm">
               {loading ? 'Đang tải dữ liệu doanh thu...' : 'Chưa có dữ liệu doanh thu trong khoảng thời gian này.'}
             </div>
+          ) : range === '7d' ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={revenueData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                <XAxis dataKey="period" stroke="#a1a1aa" fontSize={11} />
+                <YAxis
+                  stroke="#a1a1aa"
+                  fontSize={11}
+                  tickFormatter={(val) => (val >= 1000000 ? `${(val / 1000000).toFixed(1)}M` : val)}
+                />
+                <Tooltip
+                  formatter={(val) => [formatCurrency(val), 'Doanh thu']}
+                  labelFormatter={(lbl) => `Ngày: ${lbl}`}
+                  contentStyle={{ backgroundColor: '#18181b', borderColor: '#3f3f46', borderRadius: '8px', color: '#fff' }}
+                />
+                <Bar dataKey="revenue" fill="#e71a0f" radius={[6, 6, 0, 0]} maxBarSize={48} />
+              </BarChart>
+            </ResponsiveContainer>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={revenueData}>
@@ -473,7 +499,49 @@ export function ManageShowtimesPage() {
     return () => { active = false; };
   }, [form.cinemaId, roomRetry]);
 
-  const change = (key, value) => setForm(old => ({ ...old, [key]: value, ...(key === 'cinemaId' ? { hallId: '' } : {}) }));
+  const computeEndTime = (startStr, movieIdStr) => {
+    if (!startStr || !movieIdStr) return '';
+    const movie = movies.find(m => String(m.id) === String(movieIdStr));
+    const mins = Number(movie?.durationMinutes) > 0 ? Number(movie.durationMinutes) : 120;
+    const ms = Date.parse(startStr + '+07:00');
+    if (!Number.isFinite(ms)) return '';
+    const endDt = new Date(ms + mins * 60000);
+    const vn = new Date(endDt.getTime() + 7 * 3600000);
+    return vn.toISOString().slice(0, 16);
+  };
+
+  const change = (key, value) => setForm(old => {
+    const next = { ...old, [key]: value, ...(key === 'cinemaId' ? { hallId: '' } : {}) };
+    if (key === 'movieId' || key === 'startTime') {
+      const autoEnd = computeEndTime(next.startTime, next.movieId);
+      if (autoEnd) next.endTime = autoEnd;
+    }
+    return next;
+  });
+
+  const CLEANING_BUFFER_MS = 15 * 60 * 1000;
+  const hallDaySlots = form.hallId
+    ? rows
+        .filter(r => String(r.hallId) === String(form.hallId))
+        .filter(r => (r.status || 'scheduled').toLowerCase() !== 'cancelled')
+        .filter(r => !form.startTime || (r.startTime || '').slice(0, 10) === form.startTime.slice(0, 10))
+        .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''))
+    : [];
+
+  const slotConflict = (() => {
+    if (!form.hallId || !form.startTime || !form.endTime) return null;
+    const newStart = Date.parse(form.startTime + '+07:00');
+    const newEnd = Date.parse(form.endTime + '+07:00');
+    if (!Number.isFinite(newStart) || !Number.isFinite(newEnd) || newEnd <= newStart) return null;
+    return rows.find(r => {
+      if (String(r.hallId) !== String(form.hallId)) return false;
+      if ((r.status || 'scheduled').toLowerCase() === 'cancelled') return false;
+      const exStart = Date.parse((r.startTime || '').slice(0, 16) + '+07:00');
+      const exEnd = Date.parse((r.endTime || '').slice(0, 16) + '+07:00');
+      if (!Number.isFinite(exStart) || !Number.isFinite(exEnd)) return false;
+      return exStart < (newEnd + CLEANING_BUFFER_MS) && exEnd > (newStart - CLEANING_BUFFER_MS);
+    }) || null;
+  })();
 
   async function save(event) {
     event.preventDefault();
@@ -581,10 +649,33 @@ export function ManageShowtimesPage() {
         <label>Ngày giờ bắt đầu<input required type="datetime-local" className={field} value={form.startTime} onChange={e => change('startTime', e.target.value)} /></label>
         <label>Ngày giờ kết thúc<input required type="datetime-local" min={form.startTime} className={field} value={form.endTime} onChange={e => change('endTime', e.target.value)} /></label>
       </fieldset>
+      {form.hallId && (
+        <div className="bg-zinc-900/80 border border-zinc-800 rounded-lg p-3 space-y-1.5 text-xs">
+          <p className="text-zinc-400 font-medium">
+            Khung giờ đã xếp tại phòng này{form.startTime ? ` ngày ${form.startTime.slice(0, 10)}` : ''} (cần cách nhau tối thiểu 15 phút dọn phòng):
+          </p>
+          {hallDaySlots.length === 0 ? (
+            <p className="text-emerald-400/90">Phòng hiện đang trống khung giờ trong ngày này.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {hallDaySlots.map(s => (
+                <span key={s.id} className="px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono">
+                  {(s.startTime || '').slice(11, 16)}–{(s.endTime || '').slice(11, 16)} · {s.movieTitle}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {slotConflict && (
+        <p role="alert" className="text-red-300 bg-red-950/60 border border-red-800 rounded-lg p-3 text-xs">
+          Trùng giờ phòng chiếu: đã có phim &quot;{slotConflict.movieTitle}&quot; từ {(slotConflict.startTime || '').slice(11, 16)} đến {(slotConflict.endTime || '').slice(11, 16)} (cần cách tối thiểu 15 phút dọn phòng).
+        </p>
+      )}
       {roomError && <p role="alert" className="text-red-400">{roomError} <button type="button" onClick={() => setRoomRetry(v => v + 1)}>Thử tải phòng lại</button></p>}
       {form.cinemaId && !roomLoading && !roomError && !rooms.length && <p>Rạp chưa có phòng khả dụng.</p>}
       <div className="flex gap-3">
-        <button disabled={saving || roomLoading || !form.hallId} className="bg-red-600 rounded-lg px-5 py-2 disabled:opacity-40 text-sm font-medium">{saving ? 'Đang lưu…' : 'Lưu suất chiếu'}</button>
+        <button disabled={saving || roomLoading || !form.hallId || Boolean(slotConflict)} className="bg-red-600 rounded-lg px-5 py-2 disabled:opacity-40 text-sm font-medium">{saving ? 'Đang lưu…' : 'Lưu suất chiếu'}</button>
         <button type="button" disabled={saving} onClick={() => setOpen(false)} className="text-sm text-zinc-400 hover:text-zinc-200">Đóng</button>
       </div>
     </form>}

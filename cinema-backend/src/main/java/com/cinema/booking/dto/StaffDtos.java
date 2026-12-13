@@ -22,6 +22,7 @@ public class StaffDtos {
         private String cinemaName;
         private String cinemaAddress;
         private String cinemaCity;
+        private String cinemaStatus;
     }
 
     @Getter
