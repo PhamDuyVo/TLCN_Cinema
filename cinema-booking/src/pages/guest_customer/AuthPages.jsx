@@ -394,6 +394,14 @@ export const AuthPages = ({ gatewayPhase = 'open', onGatewaySettled, realLocatio
     setErrorMsg('');
     setSuccessMsg('');
 
+    const trimmedEmail = regEmail.trim();
+    const trimmedPhone = regPhone.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return setErrorMsg('Email không đúng định dạng. Vui lòng kiểm tra lại.');
+    }
+    if (!/^0\d{9}$/.test(trimmedPhone)) {
+      return setErrorMsg('Số điện thoại không hợp lệ (cần đúng 10 chữ số, bắt đầu bằng 0).');
+    }
     if (regPassword.length < 6) {
       return setErrorMsg('Mật khẩu phải có tối thiểu 6 ký tự.');
     }
@@ -404,9 +412,9 @@ export const AuthPages = ({ gatewayPhase = 'open', onGatewaySettled, realLocatio
     setLoading(true);
     try {
       const res = await registerInit({
-        fullName: regFullName,
-        email: regEmail,
-        phone: regPhone,
+        fullName: regFullName.trim(),
+        email: trimmedEmail,
+        phone: trimmedPhone,
         password: regPassword,
       });
 

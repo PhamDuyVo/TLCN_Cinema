@@ -17,6 +17,7 @@ public class EmailService {
     @org.springframework.beans.factory.annotation.Value("${app.mail.from:${spring.mail.username:}}")
     private String fromAddress;
 
+    @Async
     public void sendOtpEmail(String toEmail, String otpCode, String purpose) {
         try {
             SimpleMailMessage message = new SimpleMailMessage();
@@ -55,6 +56,7 @@ public class EmailService {
         }
     }
 
+    @Async
     public void sendSecurityOtpEmail(String toEmail, String fullName, String otpCode, String purposeLabel) {
         try {
             SimpleMailMessage message = new SimpleMailMessage();

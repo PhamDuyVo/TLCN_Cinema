@@ -41,7 +41,15 @@ public class AuthService {
 
     @Transactional
     public void registerInit(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = request.getEmail() != null ? request.getEmail().trim() : "";
+        String phone = request.getPhone() != null ? request.getPhone().trim() : "";
+        if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new IllegalArgumentException("Email không đúng định dạng.");
+        }
+        if (!phone.matches("^0\\d{9}$")) {
+            throw new IllegalArgumentException("Số điện thoại không hợp lệ (cần đúng 10 chữ số, bắt đầu bằng 0).");
+        }
+        if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("Email này đã được sử dụng, vui lòng chọn email khác.");
         }
 

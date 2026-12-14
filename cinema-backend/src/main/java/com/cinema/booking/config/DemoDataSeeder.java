@@ -23,6 +23,7 @@ public class DemoDataSeeder implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final CinemaRepository cinemaRepository;
+    private final CinemaImageRepository cinemaImageRepository;
     private final HallRepository hallRepository;
     private final MovieRepository movieRepository;
     private final ShowtimeRepository showtimeRepository;
@@ -99,6 +100,28 @@ public class DemoDataSeeder implements CommandLineRunner {
             }
             if (changed) {
                 cinemaRepository.save(c);
+            }
+            if (cinemaImageRepository.findByCinemaIdOrderByDisplayOrderAscIdAsc(c.getId()).isEmpty()) {
+                cinemaImageRepository.saveAll(List.of(
+                        CinemaImage.builder()
+                                .cinemaId(c.getId())
+                                .imageUrl("/images/cinema-hall-editorial.jpg")
+                                .caption("Phòng chiếu màn hình lớn chuẩn Laser 4K tại " + c.getName())
+                                .displayOrder(1)
+                                .build(),
+                        CinemaImage.builder()
+                                .cinemaId(c.getId())
+                                .imageUrl("/images/concession-combo-banner.jpg")
+                                .caption("Quầy bắp nước Concession & khu vực chờ hiện đại")
+                                .displayOrder(2)
+                                .build(),
+                        CinemaImage.builder()
+                                .cinemaId(c.getId())
+                                .imageUrl("/images/auth-cinema-backdrop.jpg")
+                                .caption("Không gian sảnh đón khách sang trọng của " + c.getName())
+                                .displayOrder(3)
+                                .build()
+                ));
             }
         }
     }

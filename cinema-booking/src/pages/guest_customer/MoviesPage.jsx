@@ -28,7 +28,29 @@ export default function MoviesPage() {
   const [retry, setRetry] = useState(0);
   const [searchQuery, setSearchQuery] = useState(initialQ);
   const [selectedAge, setSelectedAge] = useState('ALL');
+  const [selectedGenre, setSelectedGenre] = useState('ALL');
+  const [genres, setGenres] = useState([]);
   const { openPortal } = useCinemaPortal();
+
+  useEffect(() => {
+    let active = true;
+    movieApi
+      .getGenres()
+      .then(dataOf)
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const names = list
+          .map((g) => (typeof g === 'string' ? g : g?.name))
+          .filter(Boolean);
+        setGenres(Array.from(new Set(names)));
+      })
+      .catch(() => {
+        // fallback to genres extracted from loaded movies
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const q = searchParams.get('q') || '';
@@ -88,19 +110,40 @@ export default function MoviesPage() {
     }
   };
 
+  const availableGenres =
+    genres.length > 0
+      ? genres
+      : Array.from(
+          new Set(
+            movies.flatMap((m) =>
+              Array.isArray(m.genres)
+                ? m.genres.map((g) => (typeof g === 'string' ? g : g?.name)).filter(Boolean)
+                : []
+            )
+          )
+        ).sort((a, b) => a.localeCompare(b, 'vi'));
+
   const filteredMovies = movies.filter((m) => {
     const q = searchQuery.trim().toLowerCase();
+    const movieGenres = Array.isArray(m.genres)
+      ? m.genres.map((g) => (typeof g === 'string' ? g : g?.name || '').toLowerCase())
+      : [];
     const matchesSearch =
       !q ||
       m.title?.toLowerCase().includes(q) ||
       m.director?.toLowerCase().includes(q) ||
-      m.cast?.toLowerCase().includes(q);
+      m.cast?.toLowerCase().includes(q) ||
+      movieGenres.some((g) => g.includes(q));
 
     const matchesAge =
       selectedAge === 'ALL' ||
       (m.ageRating && m.ageRating.toUpperCase() === selectedAge.toUpperCase());
 
-    return matchesSearch && matchesAge;
+    const matchesGenre =
+      selectedGenre === 'ALL' ||
+      movieGenres.includes(selectedGenre.toLowerCase());
+
+    return matchesSearch && matchesAge && matchesGenre;
   });
 
   const statusTabs = [
@@ -201,6 +244,27 @@ export default function MoviesPage() {
             ))}
           </div>
         </div>
+
+        {/* Genre Filter */}
+        {availableGenres.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap py-4 border-b border-white/8">
+            <span className="text-xs text-[#71717A] mr-1">Thể loại:</span>
+            {['ALL', ...availableGenres].map((genre) => (
+              <button
+                key={genre}
+                type="button"
+                onClick={() => setSelectedGenre(genre)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  selectedGenre === genre
+                    ? 'bg-[#D71932] text-white'
+                    : 'bg-[#17171C] text-[#A1A1AA] hover:text-[#F5F3EF] border border-white/8'
+                }`}
+              >
+                {genre === 'ALL' ? 'Tất cả thể loại' : genre}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Movie Grid */}
         <div className="mt-8">
