@@ -48,7 +48,11 @@ public class GoogleTokenVerifier {
         String email = claims.path("email").asText();
         String aud = claims.path("aud").asText();
         String azp = claims.path("azp").asText();
-        boolean clientMatches = clientId.equals(aud) || clientId.equals(azp);
+        // The token must be issued for this OAuth client.  `azp` identifies the
+        // authorized party for multi-audience tokens, but it must never be used
+        // to excuse a mismatched audience.
+        boolean clientMatches = clientId.equals(aud)
+                && (azp.isBlank() || clientId.equals(azp));
         boolean emailVerified = claims.path("email_verified").asBoolean(false)
                 || "true".equalsIgnoreCase(claims.path("email_verified").asText());
         long now = Instant.now().getEpochSecond();

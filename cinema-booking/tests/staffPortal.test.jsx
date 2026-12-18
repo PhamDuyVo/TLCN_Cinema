@@ -11,6 +11,8 @@ vi.mock('../src/api/staffApi', () => ({
     getMe: vi.fn(),
     getShowtimes: vi.fn(),
     lookupCustomer: vi.fn(),
+    getCombos: vi.fn(),
+    toggleComboAvailability: vi.fn(),
     createPosBooking: vi.fn(),
     getShiftSummary: vi.fn(),
     inspectCheckIn: vi.fn(),
@@ -59,6 +61,7 @@ const seats = [
 beforeEach(() => {
   vi.resetAllMocks();
   staffApi.getShowtimes.mockResolvedValue(ok([showtime]));
+  staffApi.getCombos.mockResolvedValue(ok([{ id: 5, name: 'Combo Solo', price: 79000, isAvailable: true }]));
   showtimeApi.getShowtimeSeats.mockResolvedValue(ok({ showtime, seats }));
   bookingApi.getCombos.mockResolvedValue(ok([{ id: 5, name: 'Combo Solo', price: 79000 }]));
   bookingApi.getPromotions.mockResolvedValue(ok([]));

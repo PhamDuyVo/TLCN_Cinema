@@ -65,11 +65,12 @@ describe('booking page', () => {
     await waitFor(() => expect(showtimeApi.deleteHold).toHaveBeenCalledWith('7'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'TIẾP TỤC THANH TOÁN' }).disabled).toBe(true));
   });
-  it('requires explicit restart after server expiry', async () => {
+  it('automatically clears an expired server hold and refreshes the seat map', async () => {
     showtimeApi.getHold.mockResolvedValue(ok({ ...hold(), status: 'EXPIRED', seatIds: [], expiresAt: new Date(Date.now() - 1000).toISOString() }));
     page(BookingSeatPage, '/booking/7', '/booking/:showtimeId');
-    fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu phiên mới' }));
-    await waitFor(() => expect(showtimeApi.putHold).toHaveBeenCalledWith('7', []));
+    await screen.findByText('Phiên giữ ghế trước đã hết hạn. Sơ đồ ghế đã được làm mới, bạn có thể chọn lại ngay.');
+    await waitFor(() => expect(showtimeApi.deleteHold).toHaveBeenCalledWith('7'));
+    await waitFor(() => expect(showtimeApi.getShowtimeSeats).toHaveBeenCalledTimes(2));
   });
   it('does not navigate or retain authoritative availability after a hold conflict', async () => {
     showtimeApi.deleteHold.mockRejectedValue(new Error('Hold conflict'));
@@ -107,7 +108,7 @@ describe('checkout and confirmation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'XÁC NHẬN ĐẶT VÉ' }));
     await waitFor(() => expect(bookingApi.createBooking).toHaveBeenCalledWith({ showtimeId: 7, seatIds: [11], combos: [{ comboId: 4, quantity: 1 }], promotionCode: '', paymentMethod: 'PAY_AT_COUNTER' }));
     await screen.findByText('ĐÃ XÁC NHẬN ĐẶT CHỖ');
-    expect(screen.getByText('Chưa thanh toán — vui lòng thanh toán tại quầy rạp.')).toBeTruthy();
+    expect(screen.getByText('Chưa thanh toán — vui lòng thanh toán trực tuyến hoặc tại quầy rạp.')).toBeTruthy();
     expect(screen.queryByText('ĐÃ THANH TOÁN')).toBeNull();
     expect(document.querySelector('svg')).toBeNull();
   });

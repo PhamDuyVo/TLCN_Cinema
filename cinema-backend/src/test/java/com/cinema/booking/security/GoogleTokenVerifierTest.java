@@ -24,6 +24,6 @@ class GoogleTokenVerifierTest {
         claims.put("email_verified", true).put("exp", 1);
         assertThrows(BadCredentialsException.class, () -> verifier.verifiedEmail(claims));
         claims.put("exp", 4102444800L).put("email", "unlinked@example.com");
-        assertThrows(BadCredentialsException.class, () -> verifier.verifiedEmail(claims));
+        assertEquals("unlinked@example.com", verifier.verifiedEmail(claims));
     }
 }

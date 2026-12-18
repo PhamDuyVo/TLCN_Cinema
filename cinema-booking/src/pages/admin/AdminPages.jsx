@@ -9,6 +9,12 @@ import MediaPicker from '../../components/admin/MediaPicker';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar } from 'recharts';
 import { Film, DollarSign, Users, Ticket, TrendingUp, Calendar, Plus, Pencil, X, Check, Building2, ChevronRight, ArrowLeft, Grid, Eye, Lock, Unlock, Trash2, CreditCard, Receipt, Search, Filter, RefreshCw, Copy, Tag, CheckCircle, XCircle, AlertTriangle, ShoppingBag, Printer, ShieldCheck } from 'lucide-react';
 
+export const paymentMethodLabel = (method, detailed = false) => {
+  if (method === 'PAYPAL') return detailed ? 'PayPal Online' : 'PayPal';
+  if (method === 'VNPAY') return detailed ? 'VNPay Online' : 'VNPay';
+  return detailed ? 'Thanh toán tại quầy' : 'Tại quầy';
+};
+
 export const DashboardPage = () => {
   const [stats, setStats] = useState(null);
   const [revenueData, setRevenueData] = useState([]);
@@ -363,13 +369,23 @@ export const ManageMoviesPage = () => {
       const result = await adminApi.getMovies(); setMovies(result.data);
     } catch (e) { setError(mediaError(e)); } finally { setSaving(false); }
   };
+  const remove = async (movie) => {
+    if (!window.confirm(`Xóa vĩnh viễn phim "${movie.title}"?`)) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      await adminApi.deleteMovie(movie.id);
+      setMovies((items) => items.filter((item) => item.id !== movie.id));
+      if (form?.id === movie.id) { setForm(null); setMedia([]); }
+      setNotice(`Đã xóa phim "${movie.title}".`);
+    } catch (e) { setError(mediaError(e)); } finally { setSaving(false); }
+  };
   return <div className="space-y-6 text-zinc-100">
     <div className="flex justify-between items-center gap-3"><h1 className="text-xl font-bold">QUẢN LÝ DANH MỤC PHIM</h1>
       <button disabled={busy} onClick={() => { setForm(emptyMovie()); setMedia([]); setError(''); setNotice(''); }} className="bg-red-600 rounded-lg px-4 py-2 disabled:opacity-50 flex items-center gap-2"><Plus size={16} />Thêm phim</button>
     </div>
     {error && <p role="alert" className="text-red-400">{error}</p>}{notice && <p role="status" className="text-emerald-400">{notice}</p>}
     {loading ? <p>Đang tải danh sách phim…</p> : <div className="overflow-x-auto rounded-xl border border-zinc-800"><table className="w-full text-left text-sm"><thead className="bg-zinc-900"><tr><th className="p-3">Phim</th><th>Khởi chiếu</th><th>Trạng thái</th><th className="p-3">Thao tác</th></tr></thead><tbody>
-      {movies.map((movie) => <tr key={movie.id} className="border-t border-zinc-800"><td className="p-3 flex gap-3 items-center">{movie.posterUrl && <img src={movie.posterUrl} alt="" className="w-10 h-14 object-cover" />}<span>{movie.title}<small className="block text-zinc-400">{movie.durationMinutes} phút</small></span></td><td>{movie.releaseDate}</td><td>{movie.status}</td><td className="p-3"><button disabled={busy} onClick={() => edit(movie)} className="text-red-400 disabled:opacity-50">Chỉnh sửa</button></td></tr>)}
+      {movies.map((movie) => <tr key={movie.id} className="border-t border-zinc-800"><td className="p-3 flex gap-3 items-center">{movie.posterUrl && <img src={movie.posterUrl} alt="" className="w-10 h-14 object-cover" />}<span>{movie.title}<small className="block text-zinc-400">{movie.durationMinutes} phút</small></span></td><td>{movie.releaseDate}</td><td>{movie.status}</td><td className="p-3"><div className="flex flex-wrap gap-3"><button disabled={busy} onClick={() => edit(movie)} className="text-red-400 disabled:opacity-50">Chỉnh sửa</button><button disabled={busy} onClick={() => remove(movie)} className="text-zinc-400 hover:text-red-400 disabled:opacity-50 inline-flex items-center gap-1"><Trash2 size={14} />Xóa</button></div></td></tr>)}
       {!movies.length && <tr><td colSpan="4" className="p-6 text-zinc-400">Chưa có phim.</td></tr>}
     </tbody></table></div>}
     {form && <div className="p-5 rounded-xl border border-zinc-800 space-y-6">
@@ -2721,7 +2737,7 @@ export const ManageBookingsPage = () => {
                           </td>
                           <td className="p-3.5 whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded text-xs font-semibold bg-zinc-800 border border-zinc-700 text-zinc-300">
-                              {b.paymentMethod === 'PAYPAL' ? 'PayPal' : 'Tại quầy'}
+                              {paymentMethodLabel(b.paymentMethod)}
                             </span>
                           </td>
                           <td className="p-3.5 whitespace-nowrap">{statusBadge(b.status)}</td>
@@ -2976,7 +2992,7 @@ export const ManageBookingsPage = () => {
               <div>
                 <span className="text-zinc-500 text-xs block">Phương thức thanh toán</span>
                 <span className="font-semibold text-zinc-200">
-                  {selectedBooking.paymentMethod === 'PAYPAL' ? 'PayPal Online' : 'Thanh toán tại quầy'}
+                  {paymentMethodLabel(selectedBooking.paymentMethod, true)}
                 </span>
               </div>
               {selectedBooking.promotionCode && (
